@@ -1,4 +1,5 @@
 import type { electronMock } from './electronMock';
+import { desktopTabs } from './desktopTabs';
 
 interface Connection {
 	serverAddress: string;
@@ -31,7 +32,36 @@ export async function connectDesktop (electron: typeof electronMock): Promise<Co
 		if (Object.prototype.hasOwnProperty.call(credentialActions, command)) {
 			return invoke('desktop_credential', { action: credentialActions[command], key: String(args[0]), value: args[1] });
 		};
-		if (command === 'getInitData') return { ...(await api(id, command, args)), isPinChecked: false };
+		switch (command) {
+			case 'getInitData': {
+				desktopTabs.setOwner(electron.storeGet('accountId') || '');
+				const active = desktopTabs.active();
+				return {
+					...(await api(id, command, args)),
+					route: active?.route,
+					spaceId: active?.spaceId,
+					isPinned: !!active?.isPinned,
+					isPinChecked: false,
+				};
+			};
+			case 'logout': desktopTabs.setOwner(''); break;
+			case 'openTab': return desktopTabs.open(args[0], args[1]?.setActive !== false);
+			case 'openTabs':
+				for (const { route, data } of args[0] || []) desktopTabs.open({ ...data, route }, false);
+				return;
+			case 'openRouteInTab': return desktopTabs.open({ ...args[1], route: args[0] });
+			case 'openSpaceInTab': {
+				const existing = desktopTabs.getSnapshot().tabs.find(tab => tab.spaceId === args[0]);
+				return existing ? desktopTabs.activate(existing.id) : desktopTabs.open({ spaceId: args[0] });
+			};
+			case 'switchToTabByRoute': {
+				const tab = desktopTabs.find(args[0]);
+				if (!tab?.isPinned) return false;
+				desktopTabs.activate(tab.id);
+				return true;
+			};
+			case 'updateTab': desktopTabs.updateActive(args[1] || {}); break;
+		};
 		return api(id, command, args);
 	};
 

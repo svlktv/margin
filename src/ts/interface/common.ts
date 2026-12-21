@@ -399,6 +399,7 @@ export interface RouteParam {
 	replace: boolean;
 	updateTabRoute: boolean;
 	onRouteChange?: () => void;
+	onRouteError?: () => void;
 };
 
 export interface SearchSubscribeParam {

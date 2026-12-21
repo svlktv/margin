@@ -1,0 +1,79 @@
+#appContainer:has(> .marginDesktopTabs) {
+	--margin-tabs-height: 36px;
+
+	#sidebarLeft, .pageFlex:not(.isPopup) > #sidebarRight {
+		top: var(--margin-tabs-height);
+		height: calc(100% - var(--margin-tabs-height));
+	}
+}
+
+.marginDesktopTabs {
+	display: flex;
+	align-items: center;
+	flex: 0 0 var(--margin-tabs-height);
+	gap: 4px;
+	padding: 0 6px;
+	color: var(--color-text-secondary);
+	background: var(--color-bg-primary);
+	border-bottom: 1px solid var(--color-shape-secondary);
+	user-select: none;
+
+	.marginDesktopTabList {
+		display: flex;
+		gap: 2px;
+		align-items: center;
+		min-width: 0;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+
+	.marginDesktopTab {
+		display: flex;
+		align-items: center;
+		flex: 0 0 auto;
+		max-width: 204px;
+		min-width: 80px;
+		height: 27px;
+		padding-right: 3px;
+		border-radius: 4px;
+	}
+	.marginDesktopTab:hover { background: var(--color-shape-tertiary); }
+	.marginDesktopTab[data-active='true'] {
+		background: var(--color-shape-secondary);
+		color: var(--color-text-primary);
+	}
+
+	button {
+		display: flex;
+		align-items: center;
+		background: transparent;
+		color: inherit;
+		cursor: pointer;
+		font: inherit;
+		border-radius: 3px;
+	}
+	button:focus-visible { outline: 1px solid var(--color-text-secondary); outline-offset: -2px; }
+
+	.marginDesktopTabTitle {
+		flex: 1 1 auto;
+		min-width: 0;
+		height: 100%;
+		gap: 5px;
+		padding: 0 7px;
+		font-size: 12px;
+		text-align: left;
+
+		span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+		svg { flex-shrink: 0; }
+	}
+	.marginDesktopTabAction {
+		flex: 0 0 22px;
+		height: 22px;
+		justify-content: center;
+	}
+	.marginDesktopTabAction:hover { background: var(--color-shape-secondary); color: var(--color-text-primary); }
+}
+
+@media print {
+	.marginDesktopTabs { display: none; }
+}

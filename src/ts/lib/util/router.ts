@@ -228,6 +228,7 @@ class UtilRouter {
 			if (route && (S.Common.redirect == route)) {
 				S.Common.redirectSet('');
 			};
+			routeParam.onRouteError?.();
 			if (useFallback) {
 				U.Space.openFirstSpaceOrVoid(it => it.targetSpaceId != id, routeParam);
 			} else {
@@ -267,8 +268,9 @@ class UtilRouter {
 			};
 
 			if (message.error.code) {
+				routeParam.onRouteError?.();
 				if (!useFallback) {
-					U.Space.openDashboard(routeParam);
+					if (!routeParam.onRouteError) U.Space.openDashboard(routeParam);
 					window.setTimeout(() => {
 						S.Popup.open('confirm', {
 							data: {

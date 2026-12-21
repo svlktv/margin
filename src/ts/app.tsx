@@ -19,6 +19,8 @@ import { membership } from 'Lib/membership';
 import { closeTabSession } from 'Lib/aiConnect/session';
 import { aiConnectTabActivated, startAiConnect, windowEnv } from 'Lib/aiConnect/startup';
 import { aiLinkArrived, consumeAiLink, takeAiLink } from 'Lib/aiConnect/link';
+import { desktopBuild } from 'Lib/web/hosted';
+import DesktopTabs from './component/desktopTabs';
 
 configure({ enforceActions: 'never', reactionScheduler: (f) => scheduleReaction(f) });
 
@@ -789,6 +791,7 @@ const App: FC = () => {
 					<Toast />
 					<ListNotification key="listNotification" />
 
+					{desktopBuild ? <DesktopTabs /> : null}
 					<SelectionProvider ref={ref => S.Common.refSet('selectionProvider', ref)}>
 						<DragProvider ref={ref => S.Common.refSet('dragProvider', ref)}>
 							<SidebarLeft ref={sidebarLeftRef} />
