@@ -1662,8 +1662,14 @@ class Dispatcher {
 					U.Subscription.createSubSpace([ object.targetSpaceId ]);
 				};
 
-				if (object.isAccountDeleted && (object.targetSpaceId == space)) {
-					U.Space.openFirstSpaceOrVoid(null, { replace: true });
+				if ((object.isAccountRemoving || object.isAccountDeleted) && (object.targetSpaceId == space)) {
+					if (S.Common.redirect && (U.Router.getParam(S.Common.redirect).spaceId == space)) {
+						S.Common.redirectSet('');
+					};
+					U.Router.go('/main/blank', {
+						updateTabRoute: false,
+						onRouteChange: () => U.Space.openFirstSpaceOrVoid(null, { replace: true }),
+					});
 				};
 			};
 		};

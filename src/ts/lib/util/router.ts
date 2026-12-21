@@ -219,6 +219,33 @@ class UtilRouter {
 			return;
 		};
 
+		const rejectRemovedSpace = () => {
+			const view = U.Space.getSpaceviewBySpaceId(id);
+			if (!view?.isAccountRemoving && !view?.isAccountDeleted) {
+				return false;
+			};
+
+			if (route && (S.Common.redirect == route)) {
+				S.Common.redirectSet('');
+			};
+			if (useFallback) {
+				U.Space.openFirstSpaceOrVoid(it => it.targetSpaceId != id, routeParam);
+			} else {
+				S.Popup.open('confirm', {
+					data: {
+						iconParam: { name: 'popup/header/error', color: 'orange' },
+						title: translate('popupConfirmSpaceInviteViewError101Title'),
+						canCancel: true,
+					},
+				});
+			};
+			return true;
+		};
+
+		if (rejectRemovedSpace()) {
+			return;
+		};
+
 		if (route) {
 			S.Common.redirectSet(route);
 		};
@@ -235,6 +262,10 @@ class UtilRouter {
 		U.Subscription.destroyTypeCheck();
 
 		C.WorkspaceOpen(id, (message: any) => {
+			if (rejectRemovedSpace()) {
+				return;
+			};
+
 			if (message.error.code) {
 				if (!useFallback) {
 					U.Space.openDashboard(routeParam);

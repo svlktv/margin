@@ -1,9 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import UtilRouter from './router';
 
 describe('UtilRouter', () => {
+	afterEach(() => vi.unstubAllGlobals());
 
 	describe('getParam', () => {
+		beforeEach(() => vi.stubGlobal('U', { Common: { safeDecodeUri: decodeURIComponent } }));
+
 		it('should parse basic route with page/action/id', () => {
 			const result = UtilRouter.getParam('/main/edit/abc123');
 
@@ -71,6 +74,54 @@ describe('UtilRouter', () => {
 			expect(result.page).toBe('auth');
 			expect(result.action).toBe('index');
 			expect(result.id).toBe('');
+		});
+	});
+
+	describe('switchSpace after access is removed', () => {
+		const route = '/main/edit/page/spaceId/channel';
+		const getSpaceviewBySpaceId = vi.fn();
+		const openWorkspace = vi.fn();
+		const openPopup = vi.fn();
+		const redirectSet = vi.fn();
+
+		beforeEach(() => {
+			vi.resetAllMocks();
+			vi.stubGlobal('C', { WorkspaceOpen: openWorkspace });
+			vi.stubGlobal('S', {
+				Common: { redirect: '', redirectSet },
+				Menu: { closeAllForced: vi.fn() },
+				Popup: { open: openPopup },
+			});
+			vi.stubGlobal('U', { Space: { getSpaceviewBySpaceId }, Subscription: { destroyTypeCheck: vi.fn() } });
+			vi.stubGlobal('translate', (key: string) => key);
+		});
+
+		it.each([ 'isAccountRemoving', 'isAccountDeleted' ])('blocks opening a channel marked %s', status => {
+			getSpaceviewBySpaceId.mockReturnValue({ [status]: true });
+
+			UtilRouter.switchSpace('channel', route, false, {}, false);
+
+			expect(openWorkspace).not.toHaveBeenCalled();
+			expect(redirectSet).not.toHaveBeenCalled();
+			expect(openPopup).toHaveBeenCalledWith('confirm', expect.objectContaining({
+				data: expect.objectContaining({ title: 'popupConfirmSpaceInviteViewError101Title' }),
+			}));
+		});
+
+		it('ignores a successful open response when removal starts during the request', () => {
+			const go = vi.spyOn(UtilRouter, 'go');
+			try {
+				getSpaceviewBySpaceId.mockReturnValueOnce({ isAccountActive: true }).mockReturnValue({ isAccountRemoving: true });
+				openWorkspace.mockImplementation((id, callback) => callback({ error: { code: 0 } }));
+
+				UtilRouter.switchSpace('channel', route, false, {}, false);
+
+				expect(openWorkspace).toHaveBeenCalledOnce();
+				expect(openPopup).toHaveBeenCalledOnce();
+				expect(go).not.toHaveBeenCalled();
+			} finally {
+				go.mockRestore();
+			};
 		});
 	});
 
