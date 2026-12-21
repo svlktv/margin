@@ -7,8 +7,10 @@ import { Icon } from 'Component';
 import * as I from 'Interface';
 import * as M from 'Model';
 import { focus } from 'Lib/focus';
+import { canShareProject } from 'Lib/siteScope';
 
 interface SpaceContextParam {
+	withProjectSite?: boolean;
 	isSharePage?: boolean;
 	noManage?: boolean;
 	noMembers?: boolean;
@@ -847,7 +849,7 @@ class UtilMenu {
 		param = param || {};
 
 		const { targetSpaceId, spaceType } = space;
-		const { isSharePage, noManage, noMembers, withPin, withDelete, withOpenNewTab, noShare, route } = param;
+		const { isSharePage, noManage, noMembers, withPin, withDelete, withOpenNewTab, withProjectSite, noShare, route } = param;
 		const isLoading = space.isAccountLoading || space.isLocalLoading;
 		const isOwner = U.Space.isMyOwner(targetSpaceId);
 		const canModerate = U.Space.canMyParticipantModerate(targetSpaceId);
@@ -859,6 +861,10 @@ class UtilMenu {
 
 		const onClick = (itemId: string, inviteLink: string) => {
 			switch (itemId) {
+				case 'projectSite': {
+					if (canShareProject(targetSpaceId)) S.Menu.open('publish', { ...menuParam, data: { projectSpaceId: targetSpaceId } });
+					break;
+				};
 				case 'mute':
 				case 'unmute': {
 					let mode = I.NotificationMode.Nothing;
@@ -1037,6 +1043,9 @@ class UtilMenu {
 
 				if (!isLoading) {
 					sections.general.push({ id: 'settings', iconParam: { name: 'menu/action/settings' }, name: translate('menuSpaceContextSpaceSettings') });
+				};
+				if (withProjectSite && canShareProject(targetSpaceId)) {
+					sections.general.push({ id: 'projectSite', iconParam: { name: 'menu/action/export' }, name: translate('marginProjectSite') });
 				};
 
 				if (!noShare && space.isPrivate) {
@@ -1871,14 +1880,14 @@ class UtilMenu {
 	};
 
 	widgetSections (): I.Option[] {
-		const { widgetSections, config } = S.Common;
+		const { widgetSections } = S.Common;
 
 		return [
 			{ id: I.WidgetSection.Pin },
 			{ id: I.WidgetSection.Unread },
 			{ id: I.WidgetSection.MyFavorites },
 			{ id: I.WidgetSection.RecentEdit },
-			config.experimental ? { id: I.WidgetSection.Tree } : null,
+			{ id: I.WidgetSection.Tree },
 			{ id: I.WidgetSection.Type },
 			{ id: I.WidgetSection.Bin },
 		].filter(it => it).sort((c1, c2) => {

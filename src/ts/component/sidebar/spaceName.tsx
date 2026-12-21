@@ -43,6 +43,7 @@ const SpaceName = forwardRef(() => {
 		}, {
 			route: analytics.route.widget,
 			withDelete: true,
+			withProjectSite: true,
 		});
 	};
 

@@ -17,7 +17,8 @@ const HeaderMainObject = forwardRef<{}, I.HeaderComponent>((props, ref) => {
 	const isRelation = U.Object.isRelationLayout(object.layout);
 	const isDate = U.Object.isDateLayout(object.layout);
 	const isTemplate = U.Object.isTemplateType(object.type);
-	const showShare = S.Block.isAllowed(object.restrictions, [ I.RestrictionObject.Publish ], true) && !isDeleted && !object.isArchived;
+	const isCollection = U.Object.isCollectionLayout(object.layout);
+	const showShare = (isCollection || S.Block.isAllowed(object.restrictions, [ I.RestrictionObject.Publish ], true)) && !isDeleted && !object.isArchived;
 	const showRelations = !isTypeOrRelation && !isDate && !isDeleted;
 	const showMenu = !isDeleted;
 	const showPin = false; //canWrite && !isRelation && !isTemplate && U.Space.isMyOwner();
@@ -103,6 +104,7 @@ const HeaderMainObject = forwardRef<{}, I.HeaderComponent>((props, ref) => {
 			horizontal: I.MenuDirection.Right,
 			data: {
 				rootId,
+				collection: isCollection,
 			}
 		});
 

@@ -1,4 +1,12 @@
 {
+	"marginProjectSite": "Поделиться проектом",
+	"marginShareSection": "С вложенными страницами",
+	"marginShareOnlyPage": "Только эта страница",
+	"marginShareContents": "Страницы в выгрузке (%s)",
+	"marginShareEmpty": "В этом проекте пока нет страниц для публикации.",
+	"marginExportSite": "Скачать HTML (ZIP)",
+	"marginSiteReadError": "Не удалось прочитать выбранные страницы. Попробуйте ещё раз.",
+	"marginPublishRestricted": "Среди выбранных объектов есть тот, для которого публикация недоступна.",
 	"marginPublishSetup": "Настроить публикацию",
 	"marginPublishAddress": "Сервер публикации",
 	"marginPublishToken": "Ключ публикации",

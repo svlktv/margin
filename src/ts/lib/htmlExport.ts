@@ -4,12 +4,15 @@ import { dispatcher } from './api/dispatcher';
 import { translate } from './translate';
 import sanitizeFilename from 'sanitize-filename';
 import stylesheet from '../../scss/margin-export.css?inline';
+import { type SitePlan } from './siteScope';
+import { type PublicationPage } from './publisherProtocol';
 
 type Details = { name?: string; fileExt?: string };
 type ObjectView = {
 	rootId: string;
 	blocks: I.Block[];
 	details: { id: string; details: Details }[];
+	restrictions?: { object: I.RestrictionObject[] };
 };
 
 const headings = {
@@ -95,9 +98,24 @@ const addLink = (parent: ParentNode, label: string, href: string) => {
 	parent.append(parent.ownerDocument.createTextNode(label));
 };
 
-const renderPage = async (object: ObjectView, exportedPaths: Map<string, string>, signal: AbortSignal) => {
+type SiteNavigation = { paths: Map<string, string>; names: Map<string, string>; children: string[] };
+
+const addContents = (main: HTMLElement, navigation: SiteNavigation) => {
+	if (!navigation?.children.length) return;
+	const existing = new Set(Array.from(main.querySelectorAll('a[href]'), link => link.getAttribute('href')));
+	const ids = navigation.children.filter(id => navigation.paths.has(id) && !existing.has(navigation.paths.get(id)));
+	if (!ids.length) return;
+	const list = add(add(main, 'nav'), 'ul');
+	for (const id of ids) {
+		addLink(add(list, 'li'), navigation.names.get(id), navigation.paths.get(id));
+	};
+};
+
+const renderPage = async (object: ObjectView, exportedPaths: Map<string, string>, signal: AbortSignal, navigation?: SiteNavigation, publishing = false) => {
 	const { doc, main } = createDocument(getTitle(object));
-	if (exportedPaths.size > 1) addLink(add(main, 'nav'), translate('marginExportContents'), 'index.html');
+	if (exportedPaths.size && exportedPaths.get(object.rootId) !== 'index.html') {
+		addLink(add(main, 'nav'), translate('marginExportContents'), 'index.html');
+	};
 
 	const blocks = new Map(object.blocks.map(block => [ block.id, block ]));
 	const details = new Map(object.details.map(item => [ item.id, item.details ]));
@@ -212,39 +230,111 @@ const renderPage = async (object: ObjectView, exportedPaths: Map<string, string>
 					if (href) addLink(add(element, 'p'), details.get(content.targetObjectId)?.name || href, href);
 					break;
 				};
-				case I.BlockType.Link:
-					addLink(add(element, 'p'), details.get(content.targetBlockId)?.name || translate('marginExportLinkedPage'), linkTo(content.targetBlockId));
+				case I.BlockType.Link: {
+					const href = linkTo(content.targetBlockId);
+					const name = (!publishing || href) && (navigation?.names.get(content.targetBlockId) || details.get(content.targetBlockId)?.name);
+					addLink(add(element, 'p'), name || translate('marginExportLinkedPage'), href);
 					break;
+				};
 				case I.BlockType.File: await renderFile(element, content); break;
 			};
 			await renderChildren(element, block.childrenIds);
 		};
 	};
 	await renderChildren(main, blocks.get(object.rootId).childrenIds);
+	addContents(main, navigation);
 	return doc;
 };
 
+const publishable = (object: ObjectView) => S.Block.isAllowed(object.restrictions?.object, [ I.RestrictionObject.Publish ], true);
+
 export const renderPublicationPage = async (spaceId: string, objectId: string, signal: AbortSignal) => {
 	const object = await getObject(spaceId, objectId);
-	const document = await renderPage(object, new Map(), signal);
+	if (!publishable(object)) throw new Error(translate('marginPublishRestricted'));
+	const document = await renderPage(object, new Map(), signal, undefined, true);
 	return { file: 'index.html', title: getTitle(object), language: document.documentElement.lang, body: document.body.innerHTML };
+};
+
+const checkSession = (accountId: string, signal: AbortSignal) => {
+	if (signal.aborted || !accountId || S.Auth.account?.id !== accountId) throw new Error('Export cancelled');
+};
+
+const renderSite = async function* (plan: SitePlan, signal: AbortSignal, publishing: boolean) {
+	const accountId = S.Auth.account?.id;
+	const { scope, entries } = plan;
+	const paths = new Map(entries.map(({ id }) => [ id, id === scope.rootId && scope.kind === 'branch' ? 'index.html' : `page-${id}.html` ]));
+	const names = new Map(entries.map(({ id, title }) => [ id, title ]));
+	if (scope.kind === 'project') {
+		const { doc, main } = createDocument(plan.title);
+		const levels = [add(add(main, 'nav'), 'ul')];
+		for (const entry of entries) {
+			while (levels.length > entry.depth + 1) levels.pop();
+			if (levels.length <= entry.depth) levels.push(add(levels[levels.length - 1].lastElementChild, 'ul'));
+			addLink(add(levels[entry.depth], 'li'), entry.title, paths.get(entry.id));
+		};
+		yield { file: 'index.html', title: plan.title, document: doc };
+	};
+	for (const { id, title, isCollection } of entries) {
+		checkSession(accountId, signal);
+		const file = paths.get(id);
+		const navigation = { paths, names, children: plan.children.get(id) || [] };
+		if (isCollection) {
+			const { doc, main } = createDocument(title);
+			if (file !== 'index.html') addLink(add(main, 'nav'), translate('marginExportContents'), 'index.html');
+			addContents(main, navigation);
+			yield { file, title, document: doc };
+			continue;
+		};
+		const object = await getObject(scope.spaceId, id);
+		checkSession(accountId, signal);
+		if (publishing && !publishable(object)) throw new Error(translate('marginPublishRestricted'));
+		const document = await renderPage(object, paths, signal, navigation, publishing);
+		checkSession(accountId, signal);
+		yield { file, title: getTitle(object), document };
+	};
+};
+
+export const renderPublicationSite = async (plan: SitePlan, signal: AbortSignal) => {
+	const pages: PublicationPage[] = [];
+	for await (const { file, title, document } of renderSite(plan, signal, true)) {
+		pages.push({ file, title, language: document.documentElement.lang, body: document.body.innerHTML });
+	};
+	return pages;
+};
+
+const saveDownload = (blob: Blob, name: string) => {
+	const url = URL.createObjectURL(blob);
+	const anchor = document.createElement('a');
+	anchor.href = url;
+	anchor.download = name;
+	anchor.click();
+	window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+};
+
+export const downloadSite = async (plan: SitePlan, signal: AbortSignal) => {
+	const accountId = S.Auth.account?.id;
+	const { default: JSZip } = await import('jszip');
+	const archive = new JSZip();
+	for await (const { file, document } of renderSite(plan, signal, false)) {
+		archive.file(file, serializeDocument(document));
+	};
+	const blob = await archive.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+	checkSession(accountId, signal);
+	saveDownload(blob, fileName(plan.title, 'zip'));
 };
 
 export const downloadHtml = async (spaceId: string, objectIds: string[], signal: AbortSignal) => {
 	const accountId = S.Auth.account?.id;
-	const checkSession = () => {
-		if (signal.aborted || !accountId || S.Auth.account?.id !== accountId) throw new Error('Export cancelled');
-	};
 	const ids = [...new Set(objectIds.filter(Boolean))];
 	if (!ids.length) throw new Error('No objects selected');
-	checkSession();
+	checkSession(accountId, signal);
 	const paths = new Map(ids.map((id, index) => [ id, `page-${index + 1}.html` ]));
 	let blob: Blob;
 	let name: string;
 	if (ids.length === 1) {
 		const object = await getObject(spaceId, ids[0]);
-		checkSession();
-		blob = new Blob([serializeDocument(await renderPage(object, paths, signal))], { type: 'text/html;charset=utf-8' });
+		checkSession(accountId, signal);
+		blob = new Blob([serializeDocument(await renderPage(object, new Map(), signal))], { type: 'text/html;charset=utf-8' });
 		name = fileName(getTitle(object), 'html');
 	} else {
 		const { default: JSZip } = await import('jszip');
@@ -252,9 +342,9 @@ export const downloadHtml = async (spaceId: string, objectIds: string[], signal:
 		const { doc, main } = createDocument(translate('marginExportContents'));
 		const list = add(add(main, 'nav'), 'ul');
 		for (const id of ids) {
-			checkSession();
+			checkSession(accountId, signal);
 			const object = await getObject(spaceId, id);
-			checkSession();
+			checkSession(accountId, signal);
 			archive.file(paths.get(id), serializeDocument(await renderPage(object, paths, signal)));
 			addLink(add(list, 'li'), getTitle(object), paths.get(id));
 		};
@@ -262,11 +352,6 @@ export const downloadHtml = async (spaceId: string, objectIds: string[], signal:
 		blob = await archive.generateAsync({ type: 'blob', compression: 'DEFLATE' });
 		name = 'margin-pages.zip';
 	};
-	checkSession();
-	const url = URL.createObjectURL(blob);
-	const anchor = document.createElement('a');
-	anchor.href = url;
-	anchor.download = name;
-	anchor.click();
-	window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+	checkSession(accountId, signal);
+	saveDownload(blob, name);
 };

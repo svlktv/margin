@@ -1,4 +1,12 @@
 {
+	"marginProjectSite": "Share project",
+	"marginShareSection": "Include nested pages",
+	"marginShareOnlyPage": "Only this page",
+	"marginShareContents": "Pages in this export (%s)",
+	"marginShareEmpty": "There are no pages to share in this project.",
+	"marginExportSite": "Download HTML (ZIP)",
+	"marginSiteReadError": "Could not read the pages in this selection. Try again.",
+	"marginPublishRestricted": "The selection includes an object that cannot be published.",
 	"marginPublishSetup": "Set up publishing",
 	"marginPublishAddress": "Publishing server",
 	"marginPublishToken": "Publisher token",

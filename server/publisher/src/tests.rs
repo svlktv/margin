@@ -84,21 +84,21 @@ async fn published_snapshot_is_writable_only_by_its_publisher() {
             .status(),
         StatusCode::NOT_FOUND
     );
-    let content = "<main><h1>First version</h1><a href=\"#top\">Top</a><form><input type=\"text\"></form></main>";
+    let child_file = "page-bafyreiprojectchild.html";
+    let content = format!(
+        "<main><h1>First version</h1><a href=\"{child_file}\">Child page</a><form><input type=\"text\"></form></main>"
+    );
     assert_eq!(
-        request(&app, API, Method::PUT, None, Some(snapshot(None, content)))
+        request(&app, API, Method::PUT, None, Some(snapshot(None, &content)))
             .await
             .status(),
         StatusCode::UNAUTHORIZED
     );
-    let created = request(
-        &app,
-        API,
-        Method::PUT,
-        Some(ALICE),
-        Some(snapshot(None, content)),
-    )
-    .await;
+    let mut site = snapshot(None, &content);
+    site["pages"].as_array_mut().unwrap().push(json!({
+        "file": child_file, "title": "Child page", "language": "en", "body": "<main>Child content</main>"
+    }));
+    let created = request(&app, API, Method::PUT, Some(ALICE), Some(site)).await;
     assert_eq!(created.status(), StatusCode::OK);
     let created: Publication = serde_json::from_str(&text(created).await).unwrap();
     let url = created.url.strip_prefix(ORIGIN).unwrap();
@@ -133,6 +133,13 @@ async fn published_snapshot_is_writable_only_by_its_publisher() {
     let body = text(page).await;
     assert!(body.contains("<h1>First version</h1>"));
     assert!(!body.contains("<form"));
+    assert!(body.contains(child_file));
+    let child_url = format!("{url}{child_file}");
+    assert!(
+        text(request(&app, &child_url, Method::GET, None, None).await)
+            .await
+            .contains("Child content")
+    );
 
     assert_eq!(
         request(
@@ -160,6 +167,12 @@ async fn published_snapshot_is_writable_only_by_its_publisher() {
     let updated: Publication = serde_json::from_str(&text(updated).await).unwrap();
     assert_eq!(created.url, updated.url);
     assert_ne!(created.metadata.revision, updated.metadata.revision);
+    assert_eq!(
+        request(&app, &child_url, Method::GET, None, None)
+            .await
+            .status(),
+        StatusCode::NOT_FOUND
+    );
     assert!(
         text(request(&app, url, Method::GET, None, None).await)
             .await

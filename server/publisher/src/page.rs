@@ -18,11 +18,7 @@ pub fn valid_file(file: &str) -> bool {
         || file
             .strip_prefix("page-")
             .and_then(|suffix| suffix.strip_suffix(".html"))
-            .is_some_and(|number| {
-                !number.is_empty()
-                    && number.len() <= 6
-                    && number.bytes().all(|byte| byte.is_ascii_digit())
-            })
+            .is_some_and(super::valid_key)
 }
 
 fn escape_text(text: &str) -> String {
