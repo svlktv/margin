@@ -109,6 +109,32 @@
 	.blockLast { height: 80px; }
 }
 
+#appContainer.marginCompact .pageMainHistory.isFull {
+	#body {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr) min(40%, 260px);
+		height: var(--history-content-height, 100%);
+
+		> #historySideLeft, > #historySideRight { width: 100%; max-height: 100%; min-width: 0; }
+		> #historySideRight {
+			border: 0;
+			border-top: 1px solid var(--color-shape-secondary);
+			border-radius: 0;
+
+			> .buttons {
+				position: static; justify-content: flex-end; padding: 8px 12px;
+				border-top: 1px solid var(--color-shape-secondary);
+				.button { width: auto; box-shadow: none; }
+			}
+		}
+		> #historySideRight.withButtons .scroll { padding-bottom: 12px; }
+	}
+
+	#editorWrapper { min-width: 0; max-width: calc(100% - 32px); }
+	#loader { right: 0 !important; width: 100% !important; }
+}
+
 html.platformWindows {
 	.pageMainHistory {
 		#body {

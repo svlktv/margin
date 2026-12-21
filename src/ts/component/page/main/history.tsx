@@ -327,6 +327,8 @@ const PageMainHistory = forwardRef<I.PageRef, I.PageComponent>((props, ref) => {
 		const height = sc?.clientHeight || 0;
 		const hh = header?.clientHeight || 0;
 
+		node?.style.setProperty('--history-content-height', `${height}px`);
+
 		if (sideRight) {
 			U.Dom.css(sideRight, { height: `${height}px` });
 		};
