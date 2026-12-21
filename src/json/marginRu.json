@@ -1,4 +1,8 @@
 {
+	"marginInviteOpeningChannel": "Открываем канал…",
+	"marginLinkedDocumentOpening": "Открываем документ по ссылке…",
+	"marginLinkedDocumentUnavailable": "Документ недоступен",
+	"marginLinkedDocumentUnavailableText": "Возможно, документ ещё синхронизируется или доступ к нему был отозван.",
 	"marginDesktopTabs": "Открытые вкладки",
 	"marginProjectSite": "Поделиться проектом",
 	"marginShareSection": "С вложенными страницами",
@@ -13,6 +17,8 @@
 	"marginPublishToken": "Ключ публикации",
 	"marginPublishConnect": "Подключить",
 	"marginPublishPublicNote": "Опубликованную версию сможет прочитать любой, у кого есть ссылка.",
+	"menuPublishButtonView": "Открыть в браузере",
+	"menuPublishButtonCopy": "Копировать веб-ссылку",
 	"marginPublishConnectError": "Введите адрес сервера и выданный вам ключ публикации.",
 	"marginPublishTokenError": "Сервер отклонил ключ. Проверьте настройки подключения.",
 	"marginPublishChanged": "Опубликованная версия изменилась. Проверьте её и попробуйте ещё раз.",

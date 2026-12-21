@@ -4,8 +4,7 @@
  * Browser URL is kept in sync for display and sharing.
  *
  * Key behaviors:
- * - Intermediate routes (/main/blank, /main/void) are skipped entirely
- *   so they never appear in browser history.
+ * - Intermediate pages and invite routes stay out of browser history.
  * - When browser back/forward triggers a cross-space route, U.Router.go()
  *   handles space switching. During the async switch, all syncs use
  *   replaceState to avoid duplicating browser history entries.
@@ -21,10 +20,8 @@ export function initRouteSync (memoryHistory: any, router: any) {
 		const page = parts[0] || '';
 		const routeAction = parts[1] || '';
 
-		// Intermediate routes are transient navigation steps during space
-		// switching — skip browser history entirely so they never appear
-		// as entries (neither pushState nor replaceState).
-		if ((page === 'main') && [ 'blank', 'void' ].includes(routeAction)) {
+		// Leave temporary pages and invitation credentials in the in-memory router.
+		if ((page === 'main') && [ 'blank', 'void', 'invite' ].includes(routeAction)) {
 			return;
 		}
 

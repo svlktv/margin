@@ -7,12 +7,18 @@ const PopupInviteRequest = forwardRef<{}, I.Popup>((props, ref) => {
 	const { param, close } = props;
 	const { account } = S.Auth;
 	const { data } = param;
-	const { route, cid, key } = data;
+	const { route, cid, key, objectId, messageId } = data;
 	const [ error, setError ] = useState('');
+	const [ joinedAccountId, setJoinedAccountId ] = useState('');
 	const invite = data.invite || {};
 	const refButton = useRef(null);
+	const opened = useRef(false);
+	const mounted = useRef(false);
 	const spaceName = U.String.shorten(String(invite.spaceName || translate('defaultNamePage')), 32);
 	const creatorName = U.String.shorten(String(invite.creatorName || translate('defaultNamePage')), 32);
+	const manual = invite.inviteType === I.InviteType.WithApprove;
+	const view = U.Space.getSpaceviewBySpaceId(invite.spaceId);
+	const ready = view?.spaceAccountStatus === I.SpaceStatus.Active && U.Space.isReady(view);
 
 	let title = '';
 	let text = '';
@@ -51,22 +57,27 @@ const PopupInviteRequest = forwardRef<{}, I.Popup>((props, ref) => {
 			const rootId = keyboard.getRootId();
 			U.Data.setTabTitle(rootId, rootId);
 
-			if (invite.inviteType === I.InviteType.WithApprove) {
-				close(() => Action.inviteRequest());
-			};
-
-			if (invite.inviteType === I.InviteType.WithoutApprove) {
-				close(() => {
-					Preview.toastShow({ text: U.String.sprintf(translate('toastJoinSpace'), spaceName) });
-					analytics.event('ClickJoinSpaceWithoutApproval');
-				});
+			setJoinedAccountId(account.id);
+			if (manual) {
+				analytics.event('ScreenRequestSent');
+			} else {
+				analytics.event('ClickJoinSpaceWithoutApproval');
 			};
 		});
 	};
 
 	useEffect(() => {
+		mounted.current = true;
 		analytics.event('ScreenInviteRequest', { route, type: invite.inviteType });
+		return () => { mounted.current = false; };
 	}, []);
+
+	useEffect(() => {
+		if (!joinedAccountId || joinedAccountId !== account?.id || !ready || opened.current) return;
+
+		opened.current = true;
+		U.Router.openInvitedSpace(invite.spaceId, objectId, messageId, () => mounted.current);
+	}, [ ready, joinedAccountId, account?.id ]);
 
 	return (
 		<>
@@ -99,11 +110,15 @@ const PopupInviteRequest = forwardRef<{}, I.Popup>((props, ref) => {
 					{creatorName}
 				</b>
 			</div>
-			<Label className="text" text={text} />
+			<div role="status">
+				<Label className="text" text={joinedAccountId
+					? translate(manual && !ready ? 'popupInviteInviteConfirmText' : 'marginInviteOpeningChannel')
+					: text} />
+			</div>
 
 			<div className="buttons">
-				<Button ref={refButton} onClick={onRequest} text={button} color="accent" />
-				<Button onClick={() => close()} text={translate('commonCancel')} color="blank" />
+				{!joinedAccountId ? <Button ref={refButton} onClick={onRequest} text={button} color="accent" /> : null}
+				<Button onClick={() => close()} text={translate(joinedAccountId ? 'commonClose' : 'commonCancel')} color="blank" />
 			</div>
 
 			<Error text={error} />

@@ -34,7 +34,7 @@ class RecordStore {
 	public recordMap: Map<string, string[]> = observable.map(new Map());
 	public metaMap: Map<string, any> = observable.map(new Map());
 	public groupMap: Map<string, any> = observable.map(new Map());
-	public spaceMap: Map<string, string> = new Map();
+	public spaceMap: Map<string, string> = observable.map<string, string>();
 	public positionLockMap: Map<string, { id: string; afterId: string; hasPending: boolean }> = new Map();
 
 	constructor() {

@@ -3,7 +3,10 @@
  * never reach the dispatcher's debug log, and they bypass the gRPC DevTools interceptors (grpc-devtools.ts).
  * WalletCreateSession: its request holds the clipper's appKey (from SolveChallenge) or the mnemonic.
  */
-export const SKIP_LOG = [ 'AccountLocalLinkCreateApp', 'AccountLocalLinkListApps', 'AccountLocalLinkSolveChallenge', 'WalletCreateSession' ];
+export const SKIP_LOG = [
+	'AccountLocalLinkCreateApp', 'AccountLocalLinkListApps', 'AccountLocalLinkSolveChallenge', 'WalletCreateSession',
+	'SpaceInviteGenerate', 'SpaceInviteGetCurrent', 'SpaceInviteView', 'SpaceJoin',
+];
 
 /** The command of a grpc-web method name such as '/anytype.ClientCommands/AccountLocalLinkCreateApp' */
 export const commandOf = (methodName: string): string => String(methodName || '').split('/').pop() || '';

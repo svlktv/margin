@@ -863,28 +863,29 @@ const SidebarPageWidget = forwardRef<{}, I.SidebarPageComponent>((props, ref) =>
 				/>
 				<SpaceName />
 
-				{showChannelChats ? (
+				<div className="marginSidebarActions">
+					{showChannelChats ? (
+						<button
+							type="button"
+							className="marginSidebarAction"
+							aria-current={channelChats.some(chat => chat.id === currentObjectId) ? 'page' : undefined}
+							onClick={onChannelChats}
+						>
+							<Icon name="widget/system/chat" size={16} color="default" />
+							<span className="name">{translate('marginProjectChats')}</span>
+						</button>
+					) : null}
 					<button
 						type="button"
-						className="marginSidebarAction"
-						aria-current={channelChats.some(chat => chat.id === currentObjectId) ? 'page' : undefined}
-						onClick={onChannelChats}
+						className="marginSidebarAction marginDailyReport"
+						disabled={openingReport}
+						aria-busy={openingReport}
+						onClick={onDailyReport}
 					>
-						<Icon name="widget/system/chat" size={16} color="default" />
-						{translate('marginProjectChats')}
+						<Icon name="type/journal" size={16} color="default" />
+						<span className="name">{translate('marginDailyReport')}</span>
 					</button>
-				) : null}
-
-				<button
-					type="button"
-					className="marginSidebarAction marginDailyReport"
-					disabled={openingReport}
-					aria-busy={openingReport}
-					onClick={onDailyReport}
-				>
-					<Icon name="type/journal" size={16} color="default" />
-					{translate('marginDailyReport')}
-				</button>
+				</div>
 
 				{sections.map((section, i) => {
 					const isSectionPin = section.id == I.WidgetSection.Pin;

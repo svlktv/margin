@@ -77,6 +77,45 @@ describe('UtilRouter', () => {
 		});
 	});
 
+	describe('object invitations', () => {
+		const getSpaceviewBySpaceId = vi.fn();
+		const target = {
+			action: 'object', id: 'release-plan', spaceId: 'target-channel',
+			cid: 'invite', key: 'sample+key', messageId: 'message',
+		};
+
+		beforeEach(() => {
+			getSpaceviewBySpaceId.mockReset();
+			vi.stubGlobal('U', { Space: { getSpaceviewBySpaceId } });
+			vi.stubGlobal('J', { Constant: { blankId: 'blank' } });
+		});
+
+		it('retains the document and message through the invitation', () => {
+			const route = UtilRouter.getObjectInviteRoute(target);
+			const params = new URLSearchParams(route.split('?')[1]);
+
+			expect(route.startsWith('/main/invite/')).toBe(true);
+			expect(params.get('objectId')).toBe(target.id);
+			expect(params.get('messageId')).toBe(target.messageId);
+			expect(params.get('key')).toBe(target.key);
+			expect(params.has('spaceId')).toBe(false);
+		});
+
+		it('opens a link in an active channel without asking for membership again', () => {
+			getSpaceviewBySpaceId.mockReturnValue({ isAccountActive: true });
+
+			expect(UtilRouter.getObjectInviteRoute(target)).toBe('');
+		});
+
+		it('treats a blank object as an invitation to the channel', () => {
+			const route = UtilRouter.getObjectInviteRoute({ ...target, id: 'blank' });
+			const params = new URLSearchParams(route.split('?')[1]);
+
+			expect(params.has('objectId')).toBe(false);
+			expect(params.has('messageId')).toBe(false);
+		});
+	});
+
 	describe('switchSpace after access is removed', () => {
 		const route = '/main/edit/page/spaceId/channel';
 		const getSpaceviewBySpaceId = vi.fn();
@@ -92,7 +131,7 @@ describe('UtilRouter', () => {
 				Menu: { closeAllForced: vi.fn() },
 				Popup: { open: openPopup },
 			});
-			vi.stubGlobal('U', { Space: { getSpaceviewBySpaceId }, Subscription: { destroyTypeCheck: vi.fn() } });
+			vi.stubGlobal('U', { Space: { getSpaceviewBySpaceId, openErrorClear: vi.fn() }, Subscription: { destroyTypeCheck: vi.fn() } });
 			vi.stubGlobal('translate', (key: string) => key);
 		});
 
@@ -121,6 +160,27 @@ describe('UtilRouter', () => {
 				expect(go).not.toHaveBeenCalled();
 			} finally {
 				go.mockRestore();
+			};
+		});
+
+		it('retries an invited channel when the middleware is still loading it', () => {
+			vi.useFakeTimers();
+			vi.stubGlobal('window', { setTimeout });
+			const go = vi.spyOn(UtilRouter, 'go').mockImplementation(() => {});
+			try {
+				openWorkspace.mockImplementationOnce((id, callback) => callback({ error: { code: 100 } }));
+				openWorkspace.mockImplementationOnce((id, callback) => callback({ error: { code: 0 } }));
+
+				UtilRouter.openInvitedSpace('channel', 'document');
+				expect(go).not.toHaveBeenCalled();
+				vi.advanceTimersByTime(1000);
+
+				expect(openWorkspace).toHaveBeenCalledTimes(2);
+				expect(go).toHaveBeenCalledWith('/main/blank', expect.anything());
+				expect(openPopup).not.toHaveBeenCalled();
+			} finally {
+				go.mockRestore();
+				vi.useRealTimers();
 			};
 		});
 	});

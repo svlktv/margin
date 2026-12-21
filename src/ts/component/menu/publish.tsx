@@ -185,7 +185,7 @@ const MenuPublish = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		<>
 			<div className="menuHeader">
 				<Title text={projectSpaceId ? (spaceview?.name || translate('marginProjectSite')) : translate('menuPublishTitle')} />
-				{canPublish && origin && !settings && !pending ? <Button color="blank" size={28} text={translate('commonChange')} onClick={() => setSettings(true)} /> : null}
+				{canPublish && origin && !settings && !pending ? <Button color="blank" size={28} text={translate('commonSettings')} onClick={() => setSettings(true)} /> : null}
 			</div>
 			{pending ? <div className="buttons"><Loader /></div> : null}
 			{kind && !readingSite && site?.entries.length ? (
@@ -214,8 +214,14 @@ const MenuPublish = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 				<>
 					{publication ? (
 						<div className="publicationLink">
-							<a href={publication.url} onClick={e => { e.preventDefault(); Action.openUrl(publication.url); }}>{publication.url}</a>
-							<Button color="blank" size={28} text={translate('commonCopy')} onClick={() => U.Common.copyToast(translate('commonLink'), publication.url)} />
+							<a className="shareAction" href={publication.url} onClick={e => { e.preventDefault(); Action.openUrl(publication.url); }}>
+								<Icon name="arrow/upRight" size={16} color="default" />
+								{translate('menuPublishButtonView')}
+							</a>
+							<button type="button" className="shareAction" onClick={() => U.Common.copyToast(translate('commonLink'), publication.url)}>
+								<Icon name="menu/action/copyLink" size={16} color="default" />
+								{translate('menuPublishButtonCopy')}
+							</button>
 						</div>
 					) : <Label className="publicationNote" text={translate('marginPublishPublicNote')} />}
 					<div className="buttons">

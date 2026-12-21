@@ -43,7 +43,7 @@ const PageMainInvite = forwardRef<I.PageRef, I.PageComponent>((props, ref) => {
 
 	const init = () => {
 		const match = keyboard.getMatch(false);
-		const { cid, key, route } = match.params;
+		const { cid, key, route, objectId, messageId } = match.params;
 
 		const request = (message: any) => {
 			S.Popup.open('inviteRequest', { 
@@ -52,6 +52,8 @@ const PageMainInvite = forwardRef<I.PageRef, I.PageComponent>((props, ref) => {
 					cid, 
 					key, 
 					route,
+					objectId,
+					messageId,
 				},
 			});
 		};
@@ -72,7 +74,7 @@ const PageMainInvite = forwardRef<I.PageRef, I.PageComponent>((props, ref) => {
 					Action.inviteRequest();
 				} else
 				if (!spaceview.isAccountRemoving && !spaceview.isAccountDeleted) {
-					U.Router.switchSpace(message.spaceId, '', false, {}, false);
+					U.Router.openInvitedSpace(message.spaceId, objectId, messageId);
 				} else {
 					request(message);
 				};

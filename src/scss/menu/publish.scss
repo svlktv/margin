@@ -7,10 +7,9 @@
 	.menuHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 	.title { @include text-paragraph; padding: 0; margin: 0; font-weight: 600; color: var(--color-text-primary); }
 	.label.small, .publicationNote { @include text-small; color: var(--color-text-secondary); }
-	.publicationLink { display: flex; align-items: center; gap: 8px; }
-	.publicationLink a { @include text-small; @include text-overflow-nw; flex: 1; min-width: 0; text-decoration: none; }
-	.publicationLink a:hover, .publicationLink a:focus-visible { text-decoration: underline; }
-	.menuHeader .button, .publicationLink .button { border: 0; border-radius: 4px; padding-inline: 6px; }
+	.publicationLink { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+	.publicationLink .shareAction { flex: 1 0 auto; width: auto; }
+	.menuHeader .button { border: 0; border-radius: 4px; padding-inline: 6px; }
 	.buttons { display: flex; align-items: center; gap: 8px; min-height: 36px; }
 	.buttons .button { flex: 1; }
 	.buttons .button, .content > .button { border-radius: 6px; }
@@ -22,10 +21,13 @@
 	.shareContents li { @include text-overflow-nw; margin-block: 4px; color: var(--color-text-primary); }
 
 	.shareActions { border-top: 1px solid var(--color-shape-secondary); padding-top: 4px; }
+	.shareActions:empty { display: none; }
 	.shareAction {
-		@include text-paragraph;
+		@include text-common;
 		background: none; border: 0; border-radius: 4px; color: var(--color-text-primary);
-		display: flex; align-items: center; gap: 8px; padding: 6px; width: 100%; text-align: left; cursor: pointer;
+		display: flex; align-items: center; gap: 8px; padding: 6px 8px; min-height: 32px; width: 100%;
+		text-align: left; text-decoration: none; cursor: pointer;
 	}
+	.shareAction .icon { flex-shrink: 0; color: var(--color-text-secondary); }
 	.shareAction:hover, .shareAction:focus-visible { background: var(--color-shape-highlight-medium); }
 }

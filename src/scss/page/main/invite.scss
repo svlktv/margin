@@ -11,3 +11,10 @@
 		.title { @include text-header3; }
 	}
 }
+
+.pageMainObject {
+	.frame { position: absolute; text-align: center; max-width: min(440px, calc(100% - 32px)); }
+	.title { @include text-header3; }
+	.label { margin-block: 8px 16px; }
+	.buttons { display: flex; justify-content: center; gap: 8px; }
+}

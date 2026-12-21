@@ -1,4 +1,8 @@
 {
+	"marginInviteOpeningChannel": "Opening channel…",
+	"marginLinkedDocumentOpening": "Opening the linked document…",
+	"marginLinkedDocumentUnavailable": "Document unavailable",
+	"marginLinkedDocumentUnavailableText": "The document may still be syncing, or you may no longer have access.",
 	"marginProjectSite": "Share project",
 	"marginShareSection": "Include nested pages",
 	"marginShareOnlyPage": "Only this page",

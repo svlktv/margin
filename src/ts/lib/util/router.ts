@@ -3,6 +3,8 @@ import Storage from 'Lib/storage';
 import { focus } from 'Lib/focus';
 import { allowAiParam, canonicalAiRoute, isAiParam, parseAiConnectRoute } from 'Lib/aiConnect/deeplink';
 
+const WORKSPACE_NOT_READY = 100;
+
 interface RouteParam {
 	page: string;
 	action: string;
@@ -31,6 +33,7 @@ interface RouteParam {
 class UtilRouter {
 
 	history: any = null;
+	private spaceSwitchVersion = 0;
 
 	/**
 	 * Initializes the router with a history object.
@@ -135,6 +138,29 @@ class UtilRouter {
 		return route.join('/');
 	};
 
+	getObjectInviteRoute (param: { action?: string; id?: string; spaceId?: string; cid?: string; key?: string; messageId?: string }): string {
+		const { action, id, spaceId, cid, key, messageId } = param;
+		if (action !== 'object' || !cid || !key || U.Space.getSpaceviewBySpaceId(spaceId)?.isAccountActive) {
+			return '';
+		};
+
+		const query = new URLSearchParams({ cid, key });
+		if (id && id !== J.Constant.blankId) {
+			query.set('objectId', id);
+			if (messageId) query.set('messageId', messageId);
+		};
+		return `/main/invite/?${query}`;
+	};
+
+	openInvitedSpace (spaceId: string, objectId?: string, messageId?: string, stillInvited?: () => boolean) {
+		const route = objectId ? this.build({ page: 'main', action: 'object', id: objectId, spaceId, messageId }) : '';
+		if (route && S.Common.space === spaceId) {
+			this.go(route, { replace: true });
+		} else {
+			this.switchSpace(spaceId, route, false, { replace: true, retryWhenNotReady: 5, stillInvited }, false);
+		};
+	};
+
 	/**
 	 * Navigates to a route with optional parameters.
 	 * @param {string} route - The route string.
@@ -149,7 +175,14 @@ class UtilRouter {
 
 		const { space } = S.Common;
 		const { replace, onRouteChange } = param;
-		const routeParam = this.getParam(route);
+		let routeParam = this.getParam(route);
+		const invite = this.getObjectInviteRoute(routeParam);
+		if (invite) {
+			routeParam = this.getParam(invite);
+		} else if (routeParam.action === 'object') {
+			delete routeParam.cid;
+			delete routeParam.key;
+		};
 		const newRoute = this.build(routeParam);
 
 		let updateTabRoute = param.updateTabRoute;
@@ -191,7 +224,7 @@ class UtilRouter {
 
 			this.history.push(newRoute);
 
-			const isTransientMain = (routeParam.page == 'main') && [ 'blank', 'void' ].includes(routeParam.action);
+			const isTransientMain = (routeParam.page == 'main') && [ 'blank', 'void', 'invite' ].includes(routeParam.action);
 
 			if (updateTabRoute && ![ 'index', 'auth' ].includes(routeParam.page) && !isTransientMain) {
 				Renderer.send('updateTab', U.Common.getElectron().tabId(), { route: newRoute });
@@ -247,7 +280,15 @@ class UtilRouter {
 			return;
 		};
 
-		if (route) {
+		const version = ++this.spaceSwitchVersion;
+		const retries = routeParam.retryWhenNotReady;
+		const location = this.history?.location;
+		const accountId = S.Auth?.account?.id;
+		const stillOpening = () => version === this.spaceSwitchVersion &&
+			location === this.history?.location && accountId === S.Auth?.account?.id &&
+			(routeParam.stillInvited?.() ?? true);
+
+		if (route && retries === undefined) {
 			S.Common.redirectSet(route);
 		};
 
@@ -263,7 +304,17 @@ class UtilRouter {
 		U.Subscription.destroyTypeCheck();
 
 		C.WorkspaceOpen(id, (message: any) => {
+			if (retries !== undefined && !stillOpening()) return;
 			if (rejectRemovedSpace()) {
+				return;
+			};
+
+			if (retries > 0 && message.error.code === WORKSPACE_NOT_READY && !message.error.transport) {
+				window.setTimeout(() => {
+					if (stillOpening()) {
+						this.switchSpace(id, route, false, { ...routeParam, retryWhenNotReady: retries - 1 }, useFallback);
+					};
+				}, 1000);
 				return;
 			};
 
@@ -323,8 +374,8 @@ class UtilRouter {
 
 					const startingId = S.Auth.startingId.get(id);
 
-					if (startingId) {
-						U.Object.getById(startingId, {}, (object: any) => {
+					if (startingId && !route) {
+						U.Object.getByIds([ startingId ], { spaceId: id, limit: 1 }, ([ object ]) => {
 							if (object) {
 								route = U.Object.route(object);
 							};
@@ -384,7 +435,7 @@ class UtilRouter {
 		};
 		this.history.replace(route);
 
-		const isTransientMain = (routeParam.page == 'main') && [ 'blank', 'void' ].includes(routeParam.action);
+		const isTransientMain = (routeParam.page == 'main') && [ 'blank', 'void', 'invite' ].includes(routeParam.action);
 
 		if (![ 'index', 'auth' ].includes(routeParam.page) && !isTransientMain) {
 			Renderer.send('updateTab', U.Common.getElectron().tabId(), { route });
