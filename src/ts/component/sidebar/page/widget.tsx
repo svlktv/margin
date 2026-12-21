@@ -27,8 +27,9 @@ const SidebarPageWidget = forwardRef<{}, I.SidebarPageComponent>((props, ref) =>
 	const canModerate = U.Space.canMyParticipantModerate();
 	const home = U.Space.getHomeObject();
 	const isSharedProject = spaceview?.isShared && spaceview.isData;
+	const chatSubId = U.Subscription.spaceSubId(J.Constant.subId.chat);
 	const channelChats = isSharedProject
-		? S.Record.getRecords(U.Subscription.spaceSubId(J.Constant.subId.chat))
+		? S.Record.getRecords(chatSubId)
 		: [];
 	const showChannelChats = isSharedProject && (canWrite || channelChats.length > 0);
 
@@ -43,6 +44,7 @@ const SidebarPageWidget = forwardRef<{}, I.SidebarPageComponent>((props, ref) =>
 	const syntheticBlockCacheRef = useRef<Map<string, I.Block>>(new Map());
 
 	const onChannelChats = (event: React.MouseEvent<HTMLButtonElement>) => {
+		const chats = S.Record.getRecords(chatSubId);
 		const openChat = (id: string) => U.Object.openRoute({ id, spaceId: space, layout: I.ObjectLayout.Chat });
 		const param = {
 			element: event.currentTarget,
@@ -51,16 +53,16 @@ const SidebarPageWidget = forwardRef<{}, I.SidebarPageComponent>((props, ref) =>
 			classNameWrap: 'fromSidebar',
 		};
 
-		if (!channelChats.length) {
+		if (!chats.length) {
 			U.Menu.onChatMenu(param, analytics.route.widget, object => openChat(object.id));
 		} else
-		if (channelChats.length === 1) {
-			openChat(channelChats[0].id);
+		if (chats.length === 1) {
+			openChat(chats[0].id);
 		} else {
 			S.Menu.open('select', {
 				...param,
 				data: {
-					options: channelChats.map(chat => ({
+					options: chats.map(chat => ({
 						id: chat.id,
 						name: chat.name || translate('defaultNamePage'),
 						iconParam: { name: 'widget/system/chat' },
