@@ -3,7 +3,7 @@
  * This enables running Anytype in a standard web browser without Electron.
  */
 
-import { hostedWeb, hostedDataPath } from './hosted';
+import { desktopBuild, hostedWeb, hostedDataPath } from './hosted';
 
 /**
  * Upload a file to the dev server and get a real filesystem path.
@@ -262,7 +262,7 @@ class ElectronMock {
 		});
 
 		handlers.set('setBadge', (args) => {
-			const name = hostedWeb ? 'Margin' : 'Anytype';
+			const name = (hostedWeb || desktopBuild) ? 'Margin' : 'Anytype';
 			document.title = args[0] ? `(${args[0]}) ${name}` : name;
 			return true;
 		});
@@ -381,6 +381,7 @@ class ElectronMock {
 	// This path must be writable by the anytypeHelper backend
 	private getDataPath = (): string => {
 		if (hostedWeb) return hostedDataPath;
+		if (desktopBuild) return (window as any).AnytypeGlobalConfig?.dataPath || '';
 
 		// Check URL params first
 		const urlParams = new URLSearchParams(window.location.search);

@@ -146,6 +146,9 @@ function webUploadPlugin(): Plugin {
 export default defineConfig(({ mode }) => {
 	const webPort = parseInt(process.env.WEB_PORT || '3030', 10);
 	const hosted = mode === 'hosted';
+	const desktop = mode === 'desktop';
+	const margin = hosted || desktop;
+	const outDir = desktop ? 'dist-desktop' : 'dist-web';
 
 	return {
 		base: '/',
@@ -189,10 +192,10 @@ export default defineConfig(({ mode }) => {
 		},
 
 		define: {
-			'SPARK_ONBOARDING_URL': JSON.stringify(hosted ? '' : (process.env.SPARK_ONBOARDING_URL || 'wss://stage1-anytype-spark.anytype.io')),
-			'SPARK_ONBOARDING_TOKEN': JSON.stringify(hosted ? '' : (process.env.SPARK_ONBOARDING_TOKEN || 'spark_92eabe0c7f006ff22b0d81f3974b355556756afd3262249e4a748076c4483869')),
+			'SPARK_ONBOARDING_URL': JSON.stringify(margin ? '' : (process.env.SPARK_ONBOARDING_URL || 'wss://stage1-anytype-spark.anytype.io')),
+			'SPARK_ONBOARDING_TOKEN': JSON.stringify(margin ? '' : (process.env.SPARK_ONBOARDING_TOKEN || 'spark_92eabe0c7f006ff22b0d81f3974b355556756afd3262249e4a748076c4483869')),
 			'SPARK_ONBOARDING_NO_AUTH': JSON.stringify(process.env.SPARK_ONBOARDING_NO_AUTH || 'false'),
-			'SENTRY_DSN': JSON.stringify(hosted ? '' : (process.env.SENTRY_DSN || 'https://44e6df81644c4e36b21b1dbea62b8a1a@sentry.anytype.io/3')),
+			'SENTRY_DSN': JSON.stringify(margin ? '' : (process.env.SENTRY_DSN || 'https://44e6df81644c4e36b21b1dbea62b8a1a@sentry.anytype.io/3')),
 			'IMPORT_AI_ANYTYPE_ENDPOINT': JSON.stringify(process.env.IMPORT_AI_ANYTYPE_ENDPOINT || ''),
 			'IMPORT_AI_ANYTYPE_MODEL': JSON.stringify(process.env.IMPORT_AI_ANYTYPE_MODEL || ''),
 			'IMPORT_AI_ANYTYPE_TOKEN': JSON.stringify(process.env.IMPORT_AI_ANYTYPE_TOKEN || ''),
@@ -223,11 +226,11 @@ export default defineConfig(({ mode }) => {
 		},
 
 		build: {
-			outDir: 'dist-web',
+			outDir,
 			emptyOutDir: true,
 			sourcemap: false,
 			cssCodeSplit: false,
-			assetsInlineLimit: 10000000,
+			assetsInlineLimit: desktop ? 4096 : 10000000,
 			commonjsOptions: {
 				include: [/dist\/lib\//, /node_modules\//],
 				transformMixedEsModules: true,
@@ -334,23 +337,26 @@ export default defineConfig(({ mode }) => {
 				],
 			}),
 
-			// Move index.web.html from dist-web/dist/ to dist-web/ and fix paths
+			// Place the renderer entry at the document root of each package.
 			{
 				name: 'move-html',
 				closeBundle() {
-					const src = path.resolve(__dirname, 'dist-web/dist/index.web.html');
-					const dest = path.resolve(__dirname, 'dist-web/index.html');
+					const src = path.resolve(__dirname, outDir, 'dist/index.web.html');
+					const dest = path.resolve(__dirname, outDir, 'index.html');
 					if (fs.existsSync(src)) {
 						let html = fs.readFileSync(src, 'utf8');
 						html = html.replace(/(?:\.\.\/)+(?=js\/|css\/|assets\/)/g, '/');
-						if (hosted) {
+						if (margin) {
 							html = html.replace('<base href="/dist/" />', '<base href="/" />')
-								.replace('<title>Anytype Web</title>', '<title>Margin</title>\n\t\t<link rel="manifest" href="/margin.webmanifest">\n\t\t<link rel="icon" href="/margin-icon.svg" type="image/svg+xml">\n\t\t<link rel="apple-touch-icon" href="/margin-192.png">')
+								.replace('<title>Anytype Web</title>', '<title>Margin</title>')
 								.replace('<div class="web-mode-indicator">Web Mode</div>', '');
-							const imgs = path.resolve(__dirname, 'dist-web/img');
+							if (hosted) {
+								html = html.replace('<title>Margin</title>', '<title>Margin</title>\n\t\t<link rel="manifest" href="/margin.webmanifest">\n\t\t<link rel="icon" href="/margin-icon.svg" type="image/svg+xml">\n\t\t<link rel="apple-touch-icon" href="/margin-192.png">');
+							};
+							const imgs = path.resolve(__dirname, outDir, 'img');
 							fs.cpSync(distImgDir, imgs, { recursive: true });
 							fs.cpSync(srcImgDir, imgs, { recursive: true, force: false });
-							const embed = path.resolve(__dirname, 'dist-web/embed');
+							const embed = path.resolve(__dirname, outDir, 'embed');
 							fs.cpSync(path.resolve(__dirname, 'dist/embed'), embed, { recursive: true });
 							fs.copyFileSync(path.resolve(__dirname, 'dist/js/jquery.js'), path.join(embed, 'jquery.js'));
 							const receiver = path.join(embed, 'iframe.html');
@@ -359,7 +365,7 @@ export default defineConfig(({ mode }) => {
 						};
 						fs.writeFileSync(dest, html);
 						fs.unlinkSync(src);
-						try { fs.rmdirSync(path.resolve(__dirname, 'dist-web/dist')); } catch {}
+						try { fs.rmdirSync(path.resolve(__dirname, outDir, 'dist')); } catch {}
 					}
 				},
 			} as Plugin,

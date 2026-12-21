@@ -17,6 +17,7 @@ dist/.rsdoctor
 dist/tsconfig.tsbuildinfo
 dist/css/style.css
 dist-web
+dist-desktop
 RELEASE_NOTES.md
 
 # generated protobuf files (from update.sh / generate:protos)

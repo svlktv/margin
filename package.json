@@ -50,6 +50,8 @@
 		"start:dev-web": "cross-env WEB_OPEN_BROWSER=1 node scripts/start-web.js",
 		"build:web": "vite build --config vite.web.config.ts",
 		"build:pwa": "vite build --config vite.web.config.ts --mode hosted",
+		"build:desktop-ui": "vite build --config vite.web.config.ts --mode desktop",
+		"prepare:tauri": "node scripts/prepare-tauri.cjs",
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"storybook": "storybook dev -p 6006",

@@ -1,0 +1,24 @@
+{
+	"$schema": "https://schema.tauri.app/config/2",
+	"productName": "Margin",
+	"version": "0.1.0",
+	"identifier": "org.svlktv.margin",
+	"build": {
+		"beforeBuildCommand": "bun run prepare:tauri && bun run build:desktop-ui",
+		"frontendDist": "../dist-desktop"
+	},
+	"app": {
+		"withGlobalTauri": true,
+		"windows": [],
+		"security": {
+			"dangerousDisableAssetCspModification": ["style-src"],
+			"csp": "default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; connect-src ipc: http://ipc.localhost 'self' http://127.0.0.1:* https:; img-src 'self' data: blob: http://127.0.0.1:* https:; media-src 'self' blob: data: http://127.0.0.1:*; font-src 'self' data:; frame-src 'self' https:; form-action 'none'"
+		}
+	},
+	"bundle": {
+		"active": true,
+		"targets": ["nsis"],
+		"externalBin": ["binaries/anytypeHelper"],
+		"icon": ["icons/margin.ico"]
+	}
+}

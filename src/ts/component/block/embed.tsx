@@ -535,7 +535,7 @@ const BlockEmbed = forwardRef<I.BlockRef, I.BlockComponent>((props, ref) => {
 			switch (processor) {
 			default: {
 				const sandbox = [ 'allow-scripts', 'allow-popups' ];
-				if (import.meta.env.MODE !== 'hosted') sandbox.push('allow-same-origin');
+				if (![ 'hosted', 'desktop' ].includes(import.meta.env.MODE)) sandbox.push('allow-same-origin');
 				const allowIframeResize = U.Embed.allowIframeResize(processor);
 
 				let iframe = node ? U.Dom.select('#receiver', node) as HTMLIFrameElement : null;
