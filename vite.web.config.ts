@@ -374,6 +374,7 @@ export default defineConfig(({ mode }) => {
 				targets: [
 					{ src: normalizePath(path.join(cMapsDir, '*')), dest: 'cmaps' },
 					{ src: normalizePath(path.join(wasmDir, '*')), dest: 'wasm' },
+					{ src: normalizePath(path.resolve(__dirname, 'dist/workers/{graph.js,onboardingGraph.js,lib}')), dest: 'workers' },
 				],
 			}),
 		],

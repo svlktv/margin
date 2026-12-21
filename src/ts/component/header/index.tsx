@@ -171,6 +171,7 @@ const Header = forwardRef<{}, Props>((props, ref) => {
 				{withGraph ? (
 					<Icon
 						name="header/graph" withBackground={true}
+						ariaLabel={translate('commonGraph')}
 						onClick={onGraph}
 						tooltipParam={{
 							text: translate('commonGraph'),

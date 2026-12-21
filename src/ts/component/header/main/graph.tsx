@@ -75,6 +75,7 @@ const HeaderMainGraph = forwardRef<{}, I.HeaderComponent>((props, ref) => {
 				<Icon
 					id="button-header-search"
 					name="header/search" withBackground={true}
+					ariaLabel={translate('headerGraphTooltipSearch')}
 					tooltipParam={{ text: translate('headerGraphTooltipSearch'), typeY: I.MenuDirection.Bottom }}
 					onClick={onSearch}
 				/>
@@ -90,6 +91,7 @@ const HeaderMainGraph = forwardRef<{}, I.HeaderComponent>((props, ref) => {
 				<Icon
 					id="button-header-settings"
 					name="common/options"
+					ariaLabel={translate('headerGraphTooltipSettings')}
 					className="btn-settings" withBackground={true}
 					tooltipParam={{ text: translate('headerGraphTooltipSettings'), typeY: I.MenuDirection.Bottom }}
 					onClick={onSettings}

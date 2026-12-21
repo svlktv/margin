@@ -1303,10 +1303,10 @@ class UtilObject {
 		return 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
 	};
 
-	defaultIcon (layout: I.ObjectLayout, typeId: string, size: number): string {
+	defaultIcon (layout: I.ObjectLayout, typeId: string, size: number, color?: string): string {
 		const theme = S.Common.getThemeClass();
 		const type = S.Detail.get(U.Subscription.spaceSubId(J.Constant.subId.type), typeId, [ 'name', 'iconName' ], true);
-		const fill = J.Theme[theme].iconDefault;
+		const fill = color || J.Theme[theme].iconDefault;
 
 		if (type.iconName) {
 			return this.typeIcon(type.iconName, 1, size, fill);

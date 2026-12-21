@@ -164,6 +164,12 @@ html.bodyAuthSelect {
 
 }
 
+.header.mainGraph, .header.mainNavigation {
+	.tabs { gap: 4px; }
+	.tabs .tab { height: 28px; padding: 0 10px; border: 0; border-radius: 4px; font-weight: 500; }
+	.tabs .tab.active { background: var(--color-shape-highlight-medium); }
+}
+
 .header.mainSettings {
 	&:has(.identity) {
 		.side.left, .side.right { flex: 1 1 0px; min-width: 0; }

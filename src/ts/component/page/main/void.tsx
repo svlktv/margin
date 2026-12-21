@@ -127,15 +127,24 @@ const PageMainVoid = forwardRef<I.PageRef, I.PageComponent>((props, ref) => {
 					/>
 
 					{id == 'empty' ? (
-						<Icon
-							name="header/widget" withBackground={true}
-							onClick={() => sidebar.leftPanelSubPageToggle('widget', true, true)}
-							tooltipParam={{
-								text: translate('commonWidgets'),
-								caption: keyboard.getCaption('widget'),
-								typeY: I.MenuDirection.Bottom,
-							}}
-						/>
+						<>
+							<Icon
+								name="header/widget" withBackground={true}
+								ariaLabel={translate('commonWidgets')}
+								onClick={() => sidebar.leftPanelSubPageToggle('widget', true, true)}
+								tooltipParam={{
+									text: translate('commonWidgets'),
+									caption: keyboard.getCaption('widget'),
+									typeY: I.MenuDirection.Bottom,
+								}}
+							/>
+							<Icon
+								name="header/graph" withBackground={true}
+								ariaLabel={translate('commonGraph')}
+								onClick={() => U.Object.openAuto({ id: J.Constant.blankId, layout: I.ObjectLayout.Graph })}
+								tooltipParam={{ text: translate('commonGraph'), typeY: I.MenuDirection.Bottom }}
+							/>
+						</>
 					) : ''}
 				</div>
 

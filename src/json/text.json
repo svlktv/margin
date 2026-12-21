@@ -1,4 +1,9 @@
 {
+	"marginGraphLoading": "Loading graph",
+	"marginGraphEmpty": "Links between objects will appear here.",
+	"marginGraphFiltered": "No objects match the current graph settings.",
+	"marginGraphShowAll": "Show all objects",
+	"marginGraphError": "Could not open the graph.",
 	"marginInviteOpeningChannel": "Opening channel…",
 	"marginLinkedDocumentOpening": "Opening the linked document…",
 	"marginLinkedDocumentUnavailable": "Document unavailable",

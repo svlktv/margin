@@ -71,8 +71,8 @@ export default {
 			node: '#b6b6b6',
 			text: '#606060',
 			muted: '#828282',
-			highlight: '#fe9a00',
-			selected: '#2aa7ee',
+			highlight: '#4b4b4b',
+			selected: '#356e92',
 			iconBg: '#000000'
 		},
 
@@ -165,13 +165,13 @@ export default {
 
 		graph: {
 			bg: '#171717',
-			link: '#3f3f3f',
-			arrow: '#555555',
+			link: '#747474',
+			arrow: '#959595',
 			node: '#a3a3a3',
-			text: '#a3a3a3',
+			text: '#c4c4c4',
 			muted: '#a3a3a3',
-			highlight: '#fe9a00',
-			selected: '#2aa7ee',
+			highlight: '#d2d2d2',
+			selected: '#8bb9d5',
 			iconBg: '#252525'
 		},
 

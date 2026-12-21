@@ -12,6 +12,8 @@ interface Props {
 	data: any;
 	storageKey: string;
 	load?: () => void;
+	onVisibleNodes?: (count: number) => void;
+	onRenderError?: () => void;
 };
 
 interface GraphRefProps {
@@ -32,6 +34,8 @@ const Graph = forwardRef<GraphRefProps, Props>(({
 	data = {},
 	storageKey = '',
 	load = () => {},
+	onVisibleNodes,
+	onRenderError,
 }, ref) => {
 
 	const nodeRef = useRef(null);
@@ -103,11 +107,20 @@ const Graph = forwardRef<GraphRefProps, Props>(({
 		return Math.sqrt(dx * dx + dy * dy);
 	};
 
+	const releaseWorker = () => {
+		const current = worker.current;
+		if (current) {
+			current.terminate();
+			worker.current = null;
+		};
+	};
+
 	const init = () => {
 		const node = nodeRef.current;
 		if (!node) {
 			return;
 		};
+		releaseWorker();
 
 		const density = window.devicePixelRatio;
 		const width = U.Dom.contentWidth(node);
@@ -122,9 +135,6 @@ const Graph = forwardRef<GraphRefProps, Props>(({
 			.on('end', e => onZoomEnd(e));
 		edges.current = (data.edges || []).map(edgeMapper);
 		nodes.current = (data.nodes || []).map(nodeMapper);
-
-		// Start loading images in batches after initial setup
-		loadNodeImages(nodes.current);
 
 		const existingCanvas = U.Dom.selectAll('canvas', node);
 		existingCanvas.forEach(c => c.remove());
@@ -180,10 +190,15 @@ const Graph = forwardRef<GraphRefProps, Props>(({
 			(canvas.current as any)._touchMoveHandler = touchMoveHandler;
 		};
 
-		const transfer = canvas.current.transferControlToOffscreen();
-
-		worker.current = new Worker('workers/graph.js');
-		worker.current.onerror = (e: any) => console.log(e);
+		let transfer: OffscreenCanvas;
+		try {
+			transfer = canvas.current.transferControlToOffscreen();
+			worker.current = new Worker('workers/graph.js');
+		} catch {
+			onRenderError?.();
+			return;
+		};
+		worker.current.onerror = () => onRenderError?.();
 		U.Dom.addEvent(worker.current, 'message', onMessage);
 
 		send('init', {
@@ -202,6 +217,7 @@ const Graph = forwardRef<GraphRefProps, Props>(({
 				icon: J.Theme.icon,
 			},
 		}, [ transfer ]);
+		loadNodeImages(nodes.current);
 
 		d3.select(canvas.current)
 		.call(d3.drag().
@@ -288,6 +304,7 @@ const Graph = forwardRef<GraphRefProps, Props>(({
 	};
 
 	const loadNodeImages = (mappedNodes: any[]) => {
+		const current = worker.current;
 		// Collect unique image sources that haven't been loaded yet
 		const sourcesToLoad = new Map<string, any[]>();
 
@@ -306,6 +323,7 @@ const Graph = forwardRef<GraphRefProps, Props>(({
 		let batchIndex = 0;
 
 		const loadBatch = () => {
+			if (worker.current !== current) return;
 			const batch = sources.slice(batchIndex * BATCH_SIZE, (batchIndex + 1) * BATCH_SIZE);
 			if (batch.length === 0) {
 				return;
@@ -318,7 +336,7 @@ const Graph = forwardRef<GraphRefProps, Props>(({
 
 				const img = new Image();
 				img.onload = () => {
-					if (images.current[src]) {
+					if (worker.current !== current || images.current[src]) {
 						return;
 					};
 
@@ -332,7 +350,8 @@ const Graph = forwardRef<GraphRefProps, Props>(({
 							const ctx = canvas.getContext('2d');
 							ctx.drawImage(img, 0, 0, w, h);
 							createImageBitmap(canvas).then((res: any) => {
-								if (images.current[src]) {
+								if (worker.current !== current || images.current[src]) {
+									res.close();
 									return;
 								};
 
@@ -345,7 +364,8 @@ const Graph = forwardRef<GraphRefProps, Props>(({
 								resizeHeight: h,
 								resizeQuality: 'high',
 							}).then((res: any) => {
-								if (images.current[src]) {
+								if (worker.current !== current || images.current[src]) {
+									res.close();
 									return;
 								};
 
@@ -382,10 +402,12 @@ const Graph = forwardRef<GraphRefProps, Props>(({
 
 	const onDragStart = (e: any) => {
 		isDragging.current = true;
+		wasDragging.current = false;
 		send('onDragStart', { active: e.active, subjectId: subject.current?.id });
 	};
 
 	const onDragMove = (e: any) => {
+		if (e.dx || e.dy) wasDragging.current = true;
 		const p = d3.pointer(e, d3.select(canvas.current));
 		const node = nodeRef.current;
 
@@ -407,7 +429,6 @@ const Graph = forwardRef<GraphRefProps, Props>(({
 
 	const onDragEnd = (e: any) => {
 		isDragging.current = false;
-		wasDragging.current = true;
 		send('onDragEnd', { active: e.active, subjectId: subject.current?.id });
 		subject.current = null;
 	};
@@ -552,6 +573,14 @@ const Graph = forwardRef<GraphRefProps, Props>(({
 		};
 
 		switch (msgId) {
+			case 'onVisibleNodes': {
+				onVisibleNodes?.(data.count);
+				break;
+			};
+			case 'onInitError': {
+				onRenderError?.();
+				break;
+			};
 			case 'onClick': {
 				if (data.node){
 					onClickObject(data.node);
@@ -812,10 +841,7 @@ const Graph = forwardRef<GraphRefProps, Props>(({
 			unbind();
 			onPreviewHide();
 
-			if (worker.current) {
-				U.Dom.removeEvent(worker.current, 'message', onMessage);
-				worker.current.terminate();
-			};
+			releaseWorker();
 		};
 	}, []);
 

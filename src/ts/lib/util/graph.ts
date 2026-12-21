@@ -114,7 +114,8 @@ class UtilGraph {
 					};
 					src = src.replace(/^.\//, '');
 				} else {
-					src = U.Object.defaultIcon(d.layout, d.type, 100);
+					// These textures can survive a theme change without being loaded again.
+					src = U.Object.defaultIcon(d.layout, d.type, 100, '#7f7f7f');
 				};
 				break;
 			};

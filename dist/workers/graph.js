@@ -21,7 +21,6 @@ importScripts(
 
 const transformThreshold = 1;
 const transformThresholdHalf = transformThreshold / 2;
-const delayFocus = 1000;
 const maxClusterRadius = 500;
 const timelineDuration = 15000;
 const maxVisibleLabels = 100;
@@ -89,6 +88,7 @@ let fontFamily = 'Inter, Helvetica, sans-serif';
 let timeoutHover = 0;
 let rootId = '';
 let root = null;
+let rootTween = null;
 let paused = false;
 let isOver = '';
 let maxDegree = 0;
@@ -133,10 +133,13 @@ let nodeLabels = new Map();
 let edgeLabels = new Map();
 let circleTexture = null;
 let initialized = false;
+let visibleCount = 0;
+let lastVisibleCount = null;
 
 addEventListener('message', ({ data }) => {
 	if (this[data.id]) {
-		this[data.id](data);
+		const result = this[data.id](data);
+		if (data.id === 'init') result.catch(() => send('onInitError', {}));
 	};
 });
 
@@ -240,6 +243,7 @@ init = async (param) => {
 	updateNodeSprites();
 
 	// Draw the settled graph
+	visibleCount = nodes.length;
 	redraw();
 
 	send('onTransform', { ...transform });
@@ -512,6 +516,7 @@ updateForces = () => {
 
 	updateClusters();
 	updateNodeSprites();
+	visibleCount = nodes.length;
 
 	if (timelineActive) {
 		timelineAllNodes = nodes.slice();
@@ -549,20 +554,8 @@ updateClusters = () => {
 updateSettings = (param) => {
 	const updateKeys = [ 'link', 'relation', 'orphan', 'local', 'depth', 'cluster', 'filterTypes' ];
 
-	let needUpdate = false;
-	let needFocus = false;
-
-	for (let key of updateKeys) {
-		if (param[key] != settings[key]) {
-			needUpdate = true;
-
-			if (key == 'local') {
-				needFocus = true;
-			};
-
-			break;
-		};
-	};
+	const needFocus = param.local !== settings.local;
+	const needUpdate = updateKeys.some(key => param[key] !== settings[key]);
 
 	settings = Object.assign(settings, param);
 
@@ -572,9 +565,7 @@ updateSettings = (param) => {
 		redraw();
 	};
 
-	if (needFocus) {
-		setTimeout(() => this.setRootId({ rootId }), delayFocus);
-	};
+	if (needFocus) focusRoot();
 };
 
 /**
@@ -1181,6 +1172,10 @@ draw = (t) => {
 
 	// Render
 	app.render();
+	if (lastVisibleCount !== visibleCount) {
+		lastVisibleCount = visibleCount;
+		send('onVisibleNodes', { count: visibleCount });
+	};
 };
 
 /**
@@ -1642,6 +1637,7 @@ drawSelectBox = () => {
  * @param {Object} data - Zoom event data.
  */
 onZoom = (data) => {
+	rootTween?.stop();
 	transform = Object.assign(transform, data.transform);
 
 	recalcConstants();
@@ -1942,30 +1938,33 @@ onRemoveNode = ({ ids }) => {
  */
 setRootId = (param) => {
 	rootId = param.rootId;
+	if (settings.local) updateForces();
+	focusRoot();
+};
+
+const focusRoot = () => {
+	rootTween?.stop();
 	root = getNodeById(rootId);
 
 	if (!root) {
 		return;
 	};
 
-	const coords = { x: transform.x, y: transform.y };
-	const to = getCenter(root.x, root.y);
-
-	new TWEEN.Tween(coords)
-	.to(to, 500)
+	const start = { x: transform.x, y: transform.y };
+	const progress = { value: 0 };
+	rootTween = new TWEEN.Tween(progress)
+	.to({ value: 1 }, 500)
 	.easing(TWEEN.Easing.Quadratic.InOut)
 	.onUpdate(() => {
-		transform = Object.assign(transform, coords);
+		const center = getCenter(root.x, root.y);
+		transform.x = start.x + (center.x - start.x) * progress.value;
+		transform.y = start.y + (center.y - start.y) * progress.value;
 		redraw();
 	})
 	.onComplete(() => send('onTransform', { ...transform }))
 	.start();
 
-	if (settings.local) {
-		updateForces();
-	} else {
-		redraw();
-	};
+	redraw();
 };
 
 /**

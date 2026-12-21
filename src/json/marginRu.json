@@ -1,4 +1,9 @@
 {
+	"marginGraphLoading": "Загружаем граф",
+	"marginGraphEmpty": "Здесь будут связи между объектами.",
+	"marginGraphFiltered": "В текущих настройках графа нет видимых объектов.",
+	"marginGraphShowAll": "Показать все объекты",
+	"marginGraphError": "Не удалось открыть граф.",
 	"marginInviteOpeningChannel": "Открываем канал…",
 	"marginLinkedDocumentOpening": "Открываем документ по ссылке…",
 	"marginLinkedDocumentUnavailable": "Документ недоступен",

@@ -3,6 +3,7 @@
  * Exports the required PixiJS components for graph rendering.
  */
 
+import 'pixi.js/unsafe-eval'; // Use PixiJS's static shader helpers under a strict CSP.
 import {
 	Application,
 	Container,

@@ -132,7 +132,9 @@ const PageIndex = forwardRef<{}, I.PageComponent>((props, ref) => {
 		};
 
 		rebind();
-		Onboarding.start(U.String.toCamelCase([ page, action ].join('-')), isPopup);
+		if (page !== 'main' || action !== 'graph') {
+			Onboarding.start(U.String.toCamelCase([ page, action ].join('-')), isPopup);
+		};
 		Highlight.showAll();
 
 		analytics.event('page', { params: match.params });
