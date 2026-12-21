@@ -1,17 +1,34 @@
-# Margin
+<h1 align="center">Margin</h1>
 
-Margin — рабочее пространство для небольшой команды на базе Anytype Desktop `v0.58.0`. В первой сборке есть штатный блочный редактор Anytype и «Мой отчёт» — ежедневный черновик в личном канале автора.
+<p align="center">Заметки, проекты и ежедневные отчёты для вашей команды.</p>
 
-![Редактор Margin и меню команд](docs/margin-preview.png)
+<p align="center">
+  <a href="#что-внутри"><img alt="Возможности" src="https://img.shields.io/badge/ВОЗМОЖНОСТИ-24292f?style=for-the-badge"></a>
+  <a href="docs/margin-spec.md"><img alt="Экраны и сценарии" src="https://img.shields.io/badge/ЭКРАНЫ_И_СЦЕНАРИИ-3b4b60?style=for-the-badge"></a>
+  <a href="https://github.com/svlktv/margin/issues"><img alt="Обсуждение на GitHub" src="https://img.shields.io/badge/ОБСУЖДЕНИЕ-24292f?style=for-the-badge&logo=github&logoColor=white"></a>
+</p>
 
-[Экраны, состояния и критерии приёмки](docs/margin-spec.md)
+<p align="center">
+  <a href="docs/margin-preview.png"><img src="docs/margin-cover.gif" width="1120" alt="В Margin открывают дневной отчёт, находят команду через / и вставляют таблицу"></a>
+</p>
 
-## Сборка
+## Что внутри
 
-Рабочая версия использует Electron, TypeScript и Anytype Heart. Сборка требует Bun, двоичный файл Anytype Heart по версии в `middleware.version`, protobuf-биндинги и локализацию. Используйте [инструкции Anytype v0.58.0](https://github.com/anyproto/anytype-ts/blob/v0.58.0/README.md#-building-from-source), клонируя `https://github.com/svlktv/margin.git` на первом шаге.
+- **Две панели рядом с документом.** В одной переключаются каналы, в другой открываются страницы и коллекции. Переход между проектами занимает один клик.
+- **Блочный редактор.** Наберите `/`, чтобы вставить таблицу, список задач, изображение или другой блок. Страницы связываются между собой и видны на графе.
+- **Типы и свойства.** У задачи может быть срок и исполнитель, у встречи — дата и участники. Поля можно настраивать под работу команды.
+- **Мой отчёт.** Каждый день в личном канале появляется черновик. Его видит автор. Он открывается из боковой панели, даже если вы работаете в другом проекте.
 
-На Windows после подготовки зависимостей `bun run build` собирает клиент. [Web Mode](https://github.com/anyproto/anytype-ts/blob/v0.58.0/docs/src/ts/lib/web/README.md) запускает этот же редактор в браузере для разработки и тестов.
+**Сейчас Margin в разработке.** Проверены запуск на Windows и личный отчёт. Командную работу с чатом и видимыми курсорами, HTML-публикацию на своём домене и установку как PWA доводим до первой версии. Установщик Windows появится в [Releases](https://github.com/svlktv/margin/releases), когда эти сценарии пройдут проверку.
 
-## Лицензия
+<details>
+<summary>Откуда исходники и что мы добавили</summary>
 
-Исходная часть Anytype распространяется по [Any Source Available License 1.0](LICENSE.md). Доработки и документация Margin распространяются по [MIT](LICENSE.margin). Лицензии сторонних компонентов сохраняются.
+Margin вырос из [Anytype Desktop v0.58.0](https://github.com/anyproto/anytype-ts/tree/v0.58.0). У Anytype взяли компоновку с двумя боковыми панелями, блочный редактор с меню `/`, иконки, граф и модель объектов с типами и свойствами.
+
+- Добавили «Мой отчёт» в боковую панель и создание черновика для каждого дня по московскому времени.
+- Выделили личный канал для отчётов и закрыли приглашения в этот канал из Margin.
+
+Код Anytype сохраняет [ASAL 1.0](LICENSE.md). Доработки и документация Margin распространяются по [MIT](LICENSE.margin).
+
+</details>
