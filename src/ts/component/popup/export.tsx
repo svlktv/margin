@@ -1,5 +1,5 @@
-import React, { forwardRef, useEffect, useState } from 'react';
-import { Title, Label, Select, Button, Switch } from 'Component';
+import React, { forwardRef, useEffect, useRef, useState } from 'react';
+import { Title, Label, Select, Button, Switch, Error } from 'Component';
 import * as I from 'Interface';
 import ExportFilesHelp from 'Component/util/exportFilesHelp';
 
@@ -8,8 +8,11 @@ const PopupExport = forwardRef<{}, I.Popup>((props, ref) => {
 	const { param, close, storageGet, storageSet, position } = props;
 	const { data } = param;
 	const { allowHtml, objectIds, route } = data;
-	const { config, space } = S.Common;
+	const { space } = S.Common;
 	const [ stateData, setStateData ] = useState<any>({});
+	const [ exportError, setExportError ] = useState('');
+	const downloadRef = useRef<AbortController>(null);
+	const buttonRef = useRef<React.ElementRef<typeof Button>>(null);
 	const format = Number(stateData.format) || I.ExportType.Markdown;
 	const isAnyBlock = [ I.ExportType.Protobuf, I.ExportType.AnyBlockV2 ].includes(format);
 
@@ -41,16 +44,38 @@ const PopupExport = forwardRef<{}, I.Popup>((props, ref) => {
 			{ id: I.ExportType.Protobuf, name: 'Any-Block v1' },
 			{ id: I.ExportType.AnyBlockV2, name: 'Any-Block v2 (Preview)' },
 			allowHtml ? { id: I.ExportType.Pdf, name: 'PDF' } : null,
-			allowHtml && config.experimental ? { id: I.ExportType.Html, name: 'HTML' } : null,
+			allowHtml && objectIds?.some(Boolean) ? { id: I.ExportType.Html, name: 'HTML' } : null,
 		].filter(it => it);
 	};
 
 	const save = (newData) => {
 		storageSet(newData);
 		setStateData(newData);
+		setExportError('');
+	};
+
+	const onDownload = async () => {
+		const controller = new AbortController();
+		downloadRef.current = controller;
+		buttonRef.current?.setLoading(true);
+		setExportError('');
+		try {
+			const { downloadHtml } = await import('Lib/htmlExport');
+			await downloadHtml(space, objectIds, controller.signal);
+			if (!controller.signal.aborted) {
+				analytics.event('Export', { type: format, route });
+				close();
+			};
+		} catch {
+			if (!controller.signal.aborted) setExportError(translate('marginExportHtmlError'));
+		} finally {
+			downloadRef.current = null;
+			buttonRef.current?.setLoading(false);
+		};
 	};
 
 	const onConfirm = () => {
+		if (downloadRef.current) return;
 		analytics.event('ClickExport', { type: format, route });
 
 		switch (format) {
@@ -60,8 +85,7 @@ const PopupExport = forwardRef<{}, I.Popup>((props, ref) => {
 				break;
 
 			case I.ExportType.Html:
-				keyboard.onSaveAsHTML();
-				analytics.event('Export', { type: format, route });
+				void onDownload();
 				break;
 
 			case I.ExportType.Pdf:
@@ -181,6 +205,7 @@ const PopupExport = forwardRef<{}, I.Popup>((props, ref) => {
 
 	useEffect(() => {
 		init();
+		return () => downloadRef.current?.abort();
 	}, []);
 
 	useEffect(() => {
@@ -191,17 +216,18 @@ const PopupExport = forwardRef<{}, I.Popup>((props, ref) => {
 		<>
 			<Title text={translate('popupExportTitle')} />
 
-			<div className="notice">
+			{format === I.ExportType.AnyBlockV2 ? <div className="notice">
 				<Label className="name" text={translate('exportAnyBlockV2NoticeTitle')} />
 				<Label className="descr" text={translate('exportAnyBlockV2NoticeText')} />
-			</div>
+			</div> : null}
 
 			{items.map((item: any, i: number) => (
 				<Option key={i} {...item} />
 			))}
 
+			<Error text={exportError} />
 			<div className="buttons">
-				<Button text={translate('popupExportOk')} onClick={onConfirm} />
+				<Button ref={buttonRef} text={translate(format === I.ExportType.Html ? 'marginExportDownloadHtml' : 'popupExportOk')} onClick={onConfirm} />
 				<Button color="blank" text={translate('commonCancel')} onClick={() => close()} />
 			</div>
 		</>
