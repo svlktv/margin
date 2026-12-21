@@ -173,71 +173,60 @@ class UtilDom {
 		return element ? (element.getBoundingClientRect() as DOMRect) : null;
 	};
 
-	/**
-	 * Returns the caret rectangle at a character offset inside an element, without
-	 * touching the document selection (used to draw remote carriages). The offset is
-	 * a DOM offset — convert model offsets with Mark.modelToDom first if the element
-	 * carries ZWS anchors. Offsets past the end of the text clamp to the end; empty
-	 * content falls back to the element's own rect.
-	 */
-	getCarriageRect (element: HTMLElement, offset: number): DOMRect | null {
-		if (!element) {
-			return null;
-		};
-
+	private getTextBoundary (element: HTMLElement, offset: number): [Node, number] {
 		const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
-		const range = document.createRange();
-
-		let node = null;
+		let node: Node;
 		let passed = 0;
-		let found = false;
-		let last = null;
+		let last: [Node, number] = [ element, 0 ];
 
 		while (node = walker.nextNode()) {
 			if (node.nodeType == Node.ELEMENT_NODE) {
-				// a BR counts as one character of the DOM text, same as in Mark.getDomText
 				if ((node as HTMLElement).tagName != 'BR') {
 					continue;
 				};
 
+				// A line break counts as one character in Mark.getDomText.
+				const parent = node.parentNode;
+				const index = Array.prototype.indexOf.call(parent.childNodes, node);
 				if (passed >= offset) {
-					range.setStartBefore(node);
-					found = true;
-					break;
+					return [ parent, index ];
 				};
-
 				passed++;
+				last = [ parent, index + 1 ];
 				continue;
 			};
 
 			const length = node.textContent.length;
-
 			if (passed + length >= offset) {
-				range.setStart(node, offset - passed);
-				found = true;
-				break;
+				return [ node, offset - passed ];
 			};
 
 			passed += length;
-			last = node;
+			last = [ node, length ];
 		};
 
-		// The carriage sits past the end of the text we hold: the sender's edit and their carriage
-		// travel on different flows, so the position can arrive before the text does. Clamp to the
-		// end of the last text node — a range collapsed on the element itself measures as an empty
-		// rect in Blink, which would send the carriage back to the start of the block.
-		if (!found && last) {
-			range.setStart(last, last.textContent.length);
-			found = true;
-		};
+		return last;
+	};
 
-		if (found) {
+	/** Creates a range from DOM text offsets without changing the local selection. */
+	getTextRange (element: HTMLElement, from: number, to: number): Range {
+		const start = this.getTextBoundary(element, Math.max(0, Math.trunc(Math.min(from, to))));
+		const range = document.createRange();
+		range.setStart(...start);
+		if (from === to) {
 			range.collapse(true);
+		} else {
+			range.setEnd(...this.getTextBoundary(element, Math.max(0, Math.trunc(Math.max(from, to)))));
+		};
+		return range;
+	};
 
-			const rect = range.getBoundingClientRect() as DOMRect;
-			if (rect && rect.height) {
-				return rect;
-			};
+	getCarriageRect (element: HTMLElement, range: Range): DOMRect {
+		const caret = range.cloneRange();
+		caret.collapse(true);
+		const rect = caret.getBoundingClientRect();
+		if (rect.height) {
+			return rect;
 		};
 
 		// Empty block, or a range the engine cannot measure: sit at the start of the content box.

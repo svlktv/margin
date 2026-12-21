@@ -969,10 +969,12 @@ const Block = forwardRef<Ref, Props>((props, ref) => {
 
 	// live presence: who is typing / holds focus in this block right now (via pubsub);
 	// the block is soft-locked for everyone but the one editing it
-	const blockTypers = S.Presence.getBlockTypers(rootId, block.id).map(it => {
-		return U.Space.getParticipant(U.Space.getParticipantId(S.Common.space, it.identity));
-	}).filter(it => it && !it._empty_);
-	const isPresenceLocked = !!blockTypers.length && (focus.state.focused != block.id);
+	const activeEditors = S.Presence.getBlockTypers(rootId, block.id).map(it => ({
+		range: it.range,
+		participant: U.Space.getParticipant(U.Space.getParticipantId(S.Common.space, it.identity)),
+	})).filter(it => it.participant && !it.participant._empty_);
+	const isPresenceLocked = !!activeEditors.length && (focus.state.focused != block.id);
+	const blockTypers = activeEditors.filter(it => !it.range || !block.isText()).map(it => it.participant);
 
 	let canSelect = !isInsideTable && !isSelectionDisabled;
 	let canDrop = !readonly && !isInsideTable;
@@ -1302,9 +1304,7 @@ const Block = forwardRef<Ref, Props>((props, ref) => {
 			{blockTypers.length ? (
 				<div className="blockPresence">
 					{blockTypers.map((p: any) => (
-						<div className="chip" key={p.id}>
-							<div className="name">{U.String.shorten(p.name, 24)}</div>
-						</div>
+						<span className="presenceName" key={p.id}>{p.name}</span>
 					))}
 				</div>
 			) : ''}

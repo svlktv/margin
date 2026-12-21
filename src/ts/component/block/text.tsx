@@ -9,6 +9,16 @@ import { focus } from 'Lib/focus';
 import { presence } from 'Lib/presence';
 import { virtualBlock } from 'Lib/virtualBlock';
 
+const presenceColors = [ 'blue', 'red', 'teal', 'purple', 'orange', 'pink', 'ice' ];
+
+interface RemoteCursor {
+	id: string;
+	name: string;
+	color: string;
+	caret: React.CSSProperties;
+	selection: React.CSSProperties[];
+}
+
 // Prism language plugins expect `Prism` on the global scope
 (window as any).Prism = Prism;
 
@@ -84,9 +94,12 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 
 	// live presence: carriages of the people editing this block right now (see Lib/presence).
 	// The parent Block observes S.Presence and re-renders us, so plain reads stay fresh here.
-	const [ carriages, setCarriages ] = useState([]);
-	const remote = S.Presence.getBlockTypers(rootId, id).filter(it => it.range);
-	const remoteKey = remote.map(it => [ it.identity, it.sessionId, it.range.from ].join(':')).join(',');
+	const [ carriages, setCarriages ] = useState<RemoteCursor[]>([]);
+	const remote = S.Presence.getBlockTypers(rootId, id).filter(it => it.range).map(it => ({
+		...it,
+		name: U.Space.getParticipant(U.Space.getParticipantId(S.Common.space, it.identity))?.name || '',
+	}));
+	const remoteKey = JSON.stringify(remote.map(it => [ it.identity, it.sessionId, it.range.from, it.range.to, it.name ]));
 
 	useEffect(() => {
 		setValue(text);
@@ -118,46 +131,52 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 		};
 	}, []);
 
-	// Measures where every remote carriage lands in our DOM. Runs after the text is
-	// in place, so an incoming edit and the caret that follows it stay in sync.
+	// A ResizeObserver measures after layout and keeps cursors aligned when text wraps.
 	useEffect(() => {
 		if (!remote.length) {
 			setCarriages(list => (list.length ? [] : list));
 			return;
 		};
 
-		const frame = raf(() => {
-			const node = nodeRef.current;
-			const el = node ? U.Dom.select('.editable', node) : null;
+		const node = nodeRef.current;
+		const el = node ? U.Dom.select('.editable', node) : null;
+		if (!el) {
+			return;
+		};
 
-			if (!el) {
-				return;
-			};
-
+		const measure = () => {
 			const nodeRect = node.getBoundingClientRect();
 			const hasZws = Mark.hasZws(el);
+			const offset = (value: number) => hasZws ? Mark.modelToDom(value, el) : value;
+			const relative = (rect: DOMRect) => ({
+				left: rect.left - nodeRect.left,
+				top: rect.top - nodeRect.top,
+				height: rect.height,
+			});
 
 			setCarriages(remote.map(it => {
-				const offset = hasZws ? Mark.modelToDom(it.range.from, el) : it.range.from;
-				const rect = U.Dom.getCarriageRect(el, offset);
-
-				if (!rect) {
-					return null;
+				const range = U.Dom.getTextRange(el, offset(it.range.from), offset(it.range.to));
+				let color = 0;
+				for (const c of it.identity) {
+					color = (color * 31 + c.charCodeAt(0)) % presenceColors.length;
 				};
 
 				return {
 					id: [ it.identity, it.sessionId ].join(':'),
-					style: {
-						left: rect.left - nodeRect.left,
-						top: rect.top - nodeRect.top,
-						height: rect.height,
-					},
+					name: it.name,
+					color: `var(--color-dark-${presenceColors[color]})`,
+					caret: relative(U.Dom.getCarriageRect(el, range)),
+					selection: range.collapsed ? [] : Array.from(range.getClientRects())
+						.filter(rect => rect.width && rect.height)
+						.map(rect => ({ ...relative(rect), width: rect.width })),
 				};
-			}).filter(it => it));
-		});
+			}));
+		};
 
-		return () => raf.cancel(frame);
-	}, [ remoteKey, text ]);
+		const observer = new ResizeObserver(measure);
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, [ remoteKey, text, marks ]);
 
 	useEffect(() => {
 		const { focused } = focus.state;
@@ -1935,8 +1954,13 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 
 			{additional ? <div className="additional">{additional}</div> : ''}
 
-			{carriages.map((it: any) => (
-				<div key={it.id} className="presenceCarriage" style={it.style} />
+			{carriages.map(it => (
+				<div key={it.id} className="presenceCursor" style={{ color: it.color }}>
+					{it.selection.map((style, index) => <div key={index} className="presenceSelection" style={style} />)}
+					<div className="presenceCarriage" style={it.caret}>
+						{it.name ? <span className="presenceName">{it.name}</span> : null}
+					</div>
+				</div>
 			))}
 
 			<Editable 
