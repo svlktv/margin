@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, Menu, Notification, ipcMain, session, clipboard } from 'electron';
+import { app, shell, BrowserWindow, Menu, Notification, ipcMain, session, clipboard, net } from 'electron';
 import { is } from 'electron-util';
 import fs from 'fs';
 import path from 'path';
@@ -19,9 +19,11 @@ import { powerState, PowerSnapshot } from './lib/powerState';
 import DownloadManager, { DownloadRequest } from './download';
 import { aiConnect } from './lib/aiConnect';
 import { aiLinkOf } from '../../src/ts/lib/aiConnect/deeplink';
+import { publisherConnection, publisherKeyValid, requestPublisher, type PublisherCommand } from '../../src/ts/lib/publisherProtocol';
 import { AppWindow, TabView, TabData, CreateTabOptions, AppConfig, Bounds } from './types';
 
 const KEYTAR_SERVICE = 'Anytype';
+const PUBLISHER_KEYTAR_SERVICE = 'Margin Publisher';
 
 /**
  * Local-link pairing prompts. Main owns them because Event.Account.LinkApprovalRequest reaches every
@@ -413,6 +415,28 @@ class Api {
 
 	keytarDelete (win: AppWindow, key: string): void {
 		keytar.deletePassword(KEYTAR_SERVICE, key);
+	};
+
+	async marginPublisherConnect (win: AppWindow, accountId: string, address: string, token: string) {
+		if (!publisherKeyValid(accountId)) throw new Error('Invalid publishing account');
+		const connection = publisherConnection(address, token);
+		const result = await requestPublisher(connection, { type: 'list' }, net.fetch);
+		if (result.status !== 200) return result;
+		await keytar.setPassword(PUBLISHER_KEYTAR_SERVICE, accountId, JSON.stringify(connection));
+		return { status: result.status, origin: connection.origin };
+	};
+
+	async marginPublisherOrigin (win: AppWindow, accountId: string) {
+		if (!publisherKeyValid(accountId)) return '';
+		const value = await keytar.getPassword(PUBLISHER_KEYTAR_SERVICE, accountId);
+		return value ? String(JSON.parse(value).origin || '') : '';
+	};
+
+	async marginPublisherRequest (win: AppWindow, accountId: string, command: PublisherCommand) {
+		if (!publisherKeyValid(accountId)) throw new Error('Invalid publishing account');
+		const value = await keytar.getPassword(PUBLISHER_KEYTAR_SERVICE, accountId);
+		if (!value) return { status: 401 };
+		return requestPublisher(JSON.parse(value), command, net.fetch);
 	};
 
 	updateCheck (win: AppWindow): void {

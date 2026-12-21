@@ -3,6 +3,7 @@ import Mark from './mark';
 import { dispatcher } from './api/dispatcher';
 import { translate } from './translate';
 import sanitizeFilename from 'sanitize-filename';
+import stylesheet from '../../scss/margin-export.css?inline';
 
 type Details = { name?: string; fileExt?: string };
 type ObjectView = {
@@ -10,24 +11,6 @@ type ObjectView = {
 	blocks: I.Block[];
 	details: { id: string; details: Details }[];
 };
-
-const stylesheet = `
-	:root { color-scheme: light dark; font: 16px/1.6 system-ui, sans-serif; }
-	body { margin: 0; }
-	main { max-width: 760px; margin: 0 auto; padding: 48px 24px; }
-	h1, h2, h3, h4, h5 { line-height: 1.25; }
-	p { white-space: pre-wrap; overflow-wrap: anywhere; }
-	blockquote { margin-inline: 0; padding-inline-start: 1rem; border-inline-start: 2px solid GrayText; white-space: pre-wrap; }
-	pre { overflow: auto; padding: .8rem 1rem; background: color-mix(in srgb, CanvasText 6%, Canvas); }
-	img, video, audio { display: block; max-width: 100%; }
-	img, video { height: auto; }
-	table { border-collapse: collapse; }
-	td, th { text-align: start; border: 1px solid GrayText; padding: .3rem .6rem; }
-	summary { cursor: pointer; }
-	.row { display: flex; flex-wrap: wrap; gap: 1rem; }
-	.column { flex: 1 1 220px; min-width: 0; }
-	.task { list-style-type: none; }
-`;
 
 const headings = {
 	[I.TextStyle.Header1]: 'h2',
@@ -238,7 +221,13 @@ const renderPage = async (object: ObjectView, exportedPaths: Map<string, string>
 		};
 	};
 	await renderChildren(main, blocks.get(object.rootId).childrenIds);
-	return serializeDocument(doc);
+	return doc;
+};
+
+export const renderPublicationPage = async (spaceId: string, objectId: string, signal: AbortSignal) => {
+	const object = await getObject(spaceId, objectId);
+	const document = await renderPage(object, new Map(), signal);
+	return { file: 'index.html', title: getTitle(object), language: document.documentElement.lang, body: document.body.innerHTML };
 };
 
 export const downloadHtml = async (spaceId: string, objectIds: string[], signal: AbortSignal) => {
@@ -255,7 +244,7 @@ export const downloadHtml = async (spaceId: string, objectIds: string[], signal:
 	if (ids.length === 1) {
 		const object = await getObject(spaceId, ids[0]);
 		checkSession();
-		blob = new Blob([await renderPage(object, paths, signal)], { type: 'text/html;charset=utf-8' });
+		blob = new Blob([serializeDocument(await renderPage(object, paths, signal))], { type: 'text/html;charset=utf-8' });
 		name = fileName(getTitle(object), 'html');
 	} else {
 		const { default: JSZip } = await import('jszip');
@@ -266,7 +255,7 @@ export const downloadHtml = async (spaceId: string, objectIds: string[], signal:
 			checkSession();
 			const object = await getObject(spaceId, id);
 			checkSession();
-			archive.file(paths.get(id), await renderPage(object, paths, signal));
+			archive.file(paths.get(id), serializeDocument(await renderPage(object, paths, signal)));
 			addLink(add(list, 'li'), getTitle(object), paths.get(id));
 		};
 		archive.file('index.html', serializeDocument(doc));

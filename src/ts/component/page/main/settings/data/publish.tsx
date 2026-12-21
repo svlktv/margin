@@ -1,127 +1,99 @@
-import React, { forwardRef, useState, useEffect } from 'react';
-import { Title, IconObject, ObjectName, Icon, EmptyState } from 'Component';
+import React, { forwardRef, useEffect, useRef, useState } from 'react';
+import { EmptyState, Error, Icon, Loader, Title } from 'Component';
 import * as I from 'Interface';
+import { callPublisher, getPublisherOrigin, publisherError } from 'Lib/publisher';
+import { type Publication } from 'Lib/publisherProtocol';
 
 const PageMainSettingsDataPublish = forwardRef<I.PageRef, I.PageSettingsComponent>((props, ref) => {
-
 	const { getId } = props;
-	const [ list, setList ] = useState<I.PublishState[]>([]);
 	const { dateFormat } = S.Common;
+	const lifetime = useRef<AbortController>(null);
+	const [ list, setList ] = useState<Publication[]>([]);
+	const [ connected, setConnected ] = useState(false);
+	const [ loading, setLoading ] = useState(true);
+	const [ error, setError ] = useState('');
 
-	const load = () => {
-		C.PublishingList('', (message: any) => {
-			if (!message.error.code) {
-				setList(message.list);
-			};
-		});
+	const load = async (signal: AbortSignal) => {
+		try {
+			const server = await getPublisherOrigin();
+			if (signal.aborted) return;
+			setConnected(Boolean(server));
+			if (!server) return;
+			const reply = await callPublisher({ type: 'list' });
+			if (signal.aborted) return;
+			if (reply.status === 200) setList(reply.publications.sort((a, b) => b.updatedAt - a.updatedAt));
+			else setError(publisherError(reply.status));
+		} catch {
+			if (!signal.aborted) setError(translate('marginPublishRequestError'));
+		} finally {
+			if (!signal.aborted) setLoading(false);
+		};
 	};
 
-	const onClick = (item: any) => {
-		Action.openUrl(U.Space.getPublishUrl(item.uri));
+	const onRemove = async (item: Publication) => {
+		const signal = lifetime.current?.signal;
+		if (!signal || signal.aborted) return;
+		setError('');
+		try {
+			const reply = await callPublisher({ type: 'remove', spaceId: item.spaceId, objectId: item.objectId, revision: item.revision });
+			if (signal.aborted) return;
+			if (reply.status === 409 || reply.status === 204) await load(signal);
+			if (!signal.aborted && reply.status !== 204) setError(publisherError(reply.status));
+		} catch {
+			if (!signal.aborted) setError(translate('marginPublishRequestError'));
+		};
 	};
 
-	const onMore = (item: any) => {
-		const elementSelector = `#${getId()} #icon-more-${item.objectId}`;
-		const object = S.Detail.mapper(item.details);
-		const options: any[] = [
-			{ id: 'open', name: translate('menuPublishButtonOpen') },
-			{ isDiv: true },
+	const onMore = (item: Publication) => {
+		const element = `#${getId()} #margin-publication-${item.id}`;
+		const options = [
 			{ id: 'view', name: translate('menuPublishButtonView') },
 			{ id: 'copy', name: translate('menuPublishButtonCopy') },
-			{ id: 'unpublish', name: translate('menuPublishButtonUnpublish'), color: 'destructive' },
+			{ id: 'remove', name: translate('menuPublishButtonUnpublish'), color: 'destructive' },
 		];
-
 		S.Menu.open('select', {
-			element: elementSelector,
+			element,
 			horizontal: I.MenuDirection.Right,
-			offsetY: 4,
-			onOpen: () => U.Dom.addClass(U.Dom.select(elementSelector), 'active'),
-			onClose: () => U.Dom.removeClass(U.Dom.select(elementSelector), 'active'),
-			data: {
-				options,
-				onSelect: (e: any, element: any) => {
-					switch (element.id) {
-						case 'open': {
-							U.Object.openAuto(object);
-							break;
-						};
-
-						case 'view': {
-							onClick(item);
-							break;
-						};
-
-						case 'copy': {
-							U.Common.copyToast(translate('commonLink'), U.Space.getPublishUrl(item.uri));
-							break;
-						};
-
-						case 'unpublish': {
-							onUnpublish(item);
-							break;
-						};
-					};
-				},
-			},
+			data: { options, onSelect: (e: any, option: { id: string }) => {
+				switch (option.id) {
+					case 'view': Action.openUrl(item.url); break;
+					case 'copy': U.Common.copyToast(translate('commonLink'), item.url); break;
+					case 'remove': void onRemove(item); break;
+				};
+			} },
 		});
-	};
-
-	const onUnpublish = (item: any) => {
-		const object = S.Detail.mapper(item.details);
-
-		C.PublishingRemove(item.spaceId, item.objectId, (message: any) => {
-			if (!message.error.code) {
-				load();
-				analytics.event('ShareObjectUnpublish', { objectType: object.type });
-			};
-		});
-
-		analytics.event('ClickShareObjectUnpublish', { objectType: object.type });
-	};
-
-
-	const Row = (item: any) => {
-		const object = S.Detail.mapper(item.details);
-
-		return (
-			<div className="row">
-				<div className="col colObject" onClick={() => onClick(item)}>
-					<IconObject object={object} />
-					<ObjectName object={object} />
-				</div>
-				<div className="col colDate">{U.Date.dateWithFormat(dateFormat, item.timestamp)}</div>
-				<div className="col">{U.File.size(item.size)}</div>
-				<div className="col colMore">
-					<Icon id={`icon-more-${item.objectId}`} name="common/more" className="more" withBackground={true} onClick={() => onMore(item)} />
-				</div>
-			</div>
-		);
 	};
 
 	useEffect(() => {
-		load();
+		const controller = new AbortController();
+		lifetime.current = controller;
+		void load(controller.signal);
+		return () => controller.abort();
 	}, []);
 
 	return (
 		<>
 			<Title text={translate('popupSettingsDataManagementDataPublishTitle')} />
-
+			{loading ? <Loader /> : null}
+			<Error text={error} />
 			{list.length ? (
 				<div className="items">
 					<div className="row isHead">
-						<div className="col colSpace">{translate('commonObject')}</div>
-						<div className="col">{translate('popupSettingsDataManagementDataPublishDate')}</div>
-						<div className="col">{translate('commonSize')}</div>
+						<div className="col colObject">{translate('commonObject')}</div>
+						<div className="col colDate">{translate('popupSettingsDataManagementDataPublishDate')}</div>
 						<div className="col colMore" />
 					</div>
-					{list.map((item: any, i: number) => <Row key={i} {...item} />)}
+					{list.map(item => (
+						<div className="row" key={item.id}>
+							<div className="col colObject"><a href={item.url} onClick={e => { e.preventDefault(); Action.openUrl(item.url); }}>{item.title}</a></div>
+							<div className="col colDate">{U.Date.dateWithFormat(dateFormat, item.updatedAt)}</div>
+							<div className="col colMore"><Icon id={`margin-publication-${item.id}`} name="common/more" className="more" withBackground={true} onClick={() => onMore(item)} /></div>
+						</div>
+					))}
 				</div>
-			) : (
-				<EmptyState text={translate('popupSettingsDataManagementDataPublishEmpty')} />
-			)}
+			) : !loading && !error ? <EmptyState text={translate(connected ? 'popupSettingsDataManagementDataPublishEmpty' : 'marginPublishSettingsEmpty')} /> : null}
 		</>
 	);
-
 });
 
 export default PageMainSettingsDataPublish;
