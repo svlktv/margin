@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod heart;
+mod publisher;
 
 use std::{io, path::PathBuf};
 
@@ -173,7 +174,10 @@ fn main() -> tauri::Result<()> {
             desktop_pick_files,
             desktop_open_url,
             desktop_window,
-            desktop_credential
+            desktop_credential,
+            publisher::desktop_publisher_connect,
+            publisher::desktop_publisher_origin,
+            publisher::desktop_publisher_request
         ])
         .setup(|app| {
             let profile = std::env::var_os("MARGIN_DESKTOP_PROFILE")
@@ -192,6 +196,7 @@ fn main() -> tauri::Result<()> {
                 "anytypeHelper"
             });
             app.manage(Heart::start(&binary, &profile)?);
+            app.manage(publisher::client()?);
             app.manage(LocalProfile {
                 credential_service: format!(
                     "org.svlktv.margin:{:x}",

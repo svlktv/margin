@@ -33,6 +33,12 @@ export async function connectDesktop (electron: typeof electronMock): Promise<Co
 			return invoke('desktop_credential', { action: credentialActions[command], key: String(args[0]), value: args[1] });
 		};
 		switch (command) {
+			case 'marginPublisherConnect':
+				return invoke('desktop_publisher_connect', { accountId: args[0], address: args[1], token: args[2] });
+			case 'marginPublisherOrigin':
+				return invoke('desktop_publisher_origin', { accountId: args[0] });
+			case 'marginPublisherRequest':
+				return invoke('desktop_publisher_request', { accountId: args[0], command: args[1] });
 			case 'getInitData': {
 				desktopTabs.setOwner(electron.storeGet('accountId') || '');
 				const active = desktopTabs.active();
