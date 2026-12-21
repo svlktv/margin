@@ -23,6 +23,7 @@
 	"marginExportHtmlError": "Не удалось выгрузить страницу. Проверьте, что страница и вложения доступны, и попробуйте ещё раз.",
 	"marginExportAttachment": "Вложение",
 	"marginExportLinkedPage": "Ссылка на страницу",
+	"marginProjectChats": "Чаты проекта",
 	"marginDailyReport": "Мой отчёт",
 	"marginReportSpace": "Личные отчёты",
 	"marginReportSpacePrivate": "Этот канал для личных черновиков. Чтобы поделиться отчётом, опубликуйте его страницу.",

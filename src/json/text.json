@@ -23,6 +23,7 @@
 	"marginExportHtmlError": "Could not export this page. Check that the page and its attachments are available, then try again.",
 	"marginExportAttachment": "Attachment",
 	"marginExportLinkedPage": "Linked page",
+	"marginProjectChats": "Project chats",
 	"marginDailyReport": "My daily report",
 	"marginReportSpace": "Private reports",
 	"marginReportSpacePrivate": "Private reports stay in this channel. Publish an individual report when it's ready to share.",

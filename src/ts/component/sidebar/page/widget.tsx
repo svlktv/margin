@@ -12,6 +12,7 @@ const SidebarPageWidget = forwardRef<{}, I.SidebarPageComponent>((props, ref) =>
 
 	const [ previewId, setPreviewId ] = useState('');
 	const [ openingReport, setOpeningReport ] = useState(false);
+	const [ currentObjectId, setCurrentObjectId ] = useState('');
 	const [ , setDummy ] = useState(0);
 	const forceUpdate = () => setDummy(v => v + 1);
 	const { widgets } = S.Block;
@@ -25,6 +26,11 @@ const SidebarPageWidget = forwardRef<{}, I.SidebarPageComponent>((props, ref) =>
 	const canWrite = U.Space.canMyParticipantWrite();
 	const canModerate = U.Space.canMyParticipantModerate();
 	const home = U.Space.getHomeObject();
+	const isSharedProject = spaceview?.isShared && spaceview.isData;
+	const channelChats = isSharedProject
+		? S.Record.getRecords(U.Subscription.spaceSubId(J.Constant.subId.chat))
+		: [];
+	const showChannelChats = isSharedProject && (canWrite || channelChats.length > 0);
 
 	// When the homepage is also pinned, the pinned widget carries the home icon instead.
 	const isHomePinned = !!home && (S.Block.getWidgetsForTarget(home.id).length > 0);
@@ -35,6 +41,35 @@ const SidebarPageWidget = forwardRef<{}, I.SidebarPageComponent>((props, ref) =>
 	const frameRef = useRef<number>(0);
 	const dragEndHandlerRef = useRef<(() => void) | null>(null);
 	const syntheticBlockCacheRef = useRef<Map<string, I.Block>>(new Map());
+
+	const onChannelChats = (event: React.MouseEvent<HTMLButtonElement>) => {
+		const openChat = (id: string) => U.Object.openRoute({ id, spaceId: space, layout: I.ObjectLayout.Chat });
+		const param = {
+			element: event.currentTarget,
+			horizontal: I.MenuDirection.Right,
+			offsetY: 4,
+			classNameWrap: 'fromSidebar',
+		};
+
+		if (!channelChats.length) {
+			U.Menu.onChatMenu(param, analytics.route.widget, object => openChat(object.id));
+		} else
+		if (channelChats.length === 1) {
+			openChat(channelChats[0].id);
+		} else {
+			S.Menu.open('select', {
+				...param,
+				data: {
+					options: channelChats.map(chat => ({
+						id: chat.id,
+						name: chat.name || translate('defaultNamePage'),
+						iconParam: { name: 'widget/system/chat' },
+					})),
+					onSelect: (e: any, item: I.Option) => openChat(item.id),
+				},
+			});
+		};
+	};
 
 	const onDailyReport = async () => {
 		setOpeningReport(true);
@@ -826,9 +861,21 @@ const SidebarPageWidget = forwardRef<{}, I.SidebarPageComponent>((props, ref) =>
 				/>
 				<SpaceName />
 
+				{showChannelChats ? (
+					<button
+						type="button"
+						className="marginSidebarAction"
+						aria-current={channelChats.some(chat => chat.id === currentObjectId) ? 'page' : undefined}
+						onClick={onChannelChats}
+					>
+						<Icon name="widget/system/chat" size={16} color="default" />
+						{translate('marginProjectChats')}
+					</button>
+				) : null}
+
 				<button
 					type="button"
-					className="marginDailyReport"
+					className="marginSidebarAction marginDailyReport"
 					disabled={openingReport}
 					aria-busy={openingReport}
 					onClick={onDailyReport}
@@ -990,6 +1037,16 @@ const SidebarPageWidget = forwardRef<{}, I.SidebarPageComponent>((props, ref) =>
 	}, [ space, previewId ]);
 
 	useEffect(() => reaction(() => S.Common.sidebarView, () => forceUpdate()), []);
+
+	useEffect(() => {
+		if (!showChannelChats) {
+			return;
+		};
+
+		const update = () => setCurrentObjectId(keyboard.getRootId(isPopup));
+		update();
+		return U.Router.history?.listen(update);
+	}, [ showChannelChats, isPopup ]);
 
 	return (
 		<>
