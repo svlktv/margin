@@ -52,36 +52,6 @@
 
 		<div class="web-mode-indicator">Web Mode</div>
 
-		<script type="text/javascript">
-			// Initialize theme based on user preference
-			(function() {
-				var savedTheme = localStorage.getItem('anytype_config');
-				var theme = '';
-
-				try {
-					if (savedTheme) {
-						var config = JSON.parse(savedTheme);
-						theme = config.theme || '';
-					}
-				} catch (e) {}
-
-				if (!theme) {
-					theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-				}
-
-				function ucFirst(str) {
-					return String(str || '').charAt(0).toUpperCase() + str.slice(1).toLowerCase();
-				}
-
-				if (theme) {
-					document.documentElement.classList.add('theme' + ucFirst(theme));
-				}
-
-				var bgColor = theme === 'dark' ? '#171717' : '#fff';
-				document.body.style.backgroundColor = bgColor;
-			})();
-		</script>
-
 		<script type="module" src="/src/ts/entry.web.tsx"></script>
 	</body>
 </html>

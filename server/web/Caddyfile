@@ -1,0 +1,97 @@
+{
+	admin off
+}
+
+{$MARGIN_WEB_SITE} {
+	root * /srv/margin
+	encode zstd gzip
+	header -Server
+	header {
+		Referrer-Policy no-referrer
+		X-Content-Type-Options nosniff
+		Cross-Origin-Resource-Policy same-origin
+		Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https:; worker-src 'self' blob:; media-src 'self' blob: data:; frame-src 'self' https:"
+		Cache-Control no-store
+	}
+
+	@pwa path /margin.webmanifest /margin-icon.svg /margin-192.png /margin-512.png /margin-sw.js /margin-offline.html
+	handle @pwa {
+		file_server
+	}
+	@embed path /embed/*
+	handle @embed {
+		header {
+			Cross-Origin-Resource-Policy cross-origin
+			Content-Security-Policy "sandbox allow-scripts allow-popups allow-presentation; default-src 'none'; base-uri 'none'; frame-ancestors 'self'; script-src 'self' https: 'unsafe-inline'; style-src 'self' https: 'unsafe-inline'; img-src 'self' https: data: blob:; frame-src https:; media-src https: data:; connect-src https:; font-src https: data:"
+		}
+		file_server
+	}
+
+	handle {
+		route {
+			basic_auth argon2id "Margin" {
+				import /etc/caddy/members
+			}
+			map {http.auth.user.id} {worker} {
+				member1 member1
+				member2 member2
+				member3 member3
+				member4 member4
+				member5 member5
+				default unassigned
+			}
+			@unassigned expression `{worker} == "unassigned"`
+			respond @unassigned 403
+
+			@blocked path /rpc/anytype.ClientCommands/AppShutdown /rpc/anytype.ClientCommands/AccountChangeJsonApiAddr
+			respond @blocked 403
+			@rpc {
+				method POST
+				path /rpc/anytype.ClientCommands/*
+				header Origin {$MARGIN_WEB_ORIGIN}
+			}
+			handle @rpc {
+				uri strip_prefix /rpc
+				request_body {
+					max_size 22020096
+				}
+				reverse_proxy {worker}:31008 {
+					header_up -Authorization
+					header_up Host 127.0.0.1:31008
+					flush_interval -1
+				}
+			}
+			@media {
+				method GET HEAD
+				path /media/file/* /media/image/*
+			}
+			handle @media {
+				uri strip_prefix /media
+				header Content-Security-Policy "sandbox; default-src 'none'; frame-ancestors 'none'"
+				reverse_proxy {worker}:47800 {
+					header_up -Authorization
+					header_down -Access-Control-Allow-Origin
+					header_down Cache-Control no-store
+				}
+			}
+			@upload {
+				method POST
+				path /api/web-upload
+				header Origin {$MARGIN_WEB_ORIGIN}
+				header Content-Type application/octet-stream
+			}
+			handle @upload {
+				request_body {
+					max_size 33554432
+				}
+				reverse_proxy {worker}:8789 {
+					header_up -Authorization
+				}
+			}
+			@backend path /rpc /rpc/* /media /media/* /api /api/*
+			respond @backend 403
+			try_files {path} /index.html
+			file_server
+		}
+	}
+}

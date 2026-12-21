@@ -1,0 +1,9 @@
+**/target
+public
+compose.yml
+Caddyfile
+README.md
+*.example
+members
+any-sync.yml
+.env

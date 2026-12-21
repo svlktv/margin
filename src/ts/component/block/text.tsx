@@ -8,6 +8,7 @@ import Storage from 'Lib/storage';
 import { focus } from 'Lib/focus';
 import { presence } from 'Lib/presence';
 import { virtualBlock } from 'Lib/virtualBlock';
+import prismConfig from 'Lib/util/prism';
 
 const presenceColors = [ 'blue', 'red', 'teal', 'purple', 'orange', 'pink', 'ice' ];
 
@@ -32,7 +33,9 @@ const prismLangModules = import.meta.glob([
 ]);
 
 (async () => {
-	for (const lang of U.Prism.components) {
+	// Let the editor and its shared modules finish initializing before loading grammars.
+	await Promise.resolve();
+	for (const lang of prismConfig.components) {
 		const loader = prismLangModules[`/node_modules/prismjs/components/prism-${lang}.js`];
 		if (loader) {
 			try { await loader(); } catch (e) {};

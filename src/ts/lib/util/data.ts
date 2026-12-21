@@ -395,7 +395,7 @@ class UtilData {
 		S.Block.spaceviewSet(info.spaceViewId);
 		S.Block.workspaceSet(info.workspaceObjectId);
 
-		S.Common.gatewaySet(info.gatewayUrl);
+		S.Common.gatewaySet((import.meta.env.MODE === 'hosted') && info.gatewayUrl ? `${location.origin}/media` : info.gatewayUrl);
 		S.Common.spaceSet(info.accountSpaceId);
 
 		analytics.profile(info.analyticsId, info.networkId);

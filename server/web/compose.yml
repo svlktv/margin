@@ -1,0 +1,75 @@
+x-worker: &worker
+  image: margin-worker:0.1
+  build: .
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 192
+  mem_limit: 1g
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=160m,mode=1777
+  environment:
+    ANYTYPE_GRPCWEB_ALLOWED_ORIGINS: ${MARGIN_WEB_ORIGIN:?Set the browser origin}
+
+services:
+  web:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "${MARGIN_HTTP_BIND:-0.0.0.0:80}:80"
+      - "${MARGIN_HTTPS_BIND:-0.0.0.0:443}:443"
+    environment:
+      MARGIN_WEB_SITE: ${MARGIN_WEB_SITE:?Set the site address}
+      MARGIN_WEB_ORIGIN: ${MARGIN_WEB_ORIGIN:?Set the browser origin}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${MARGIN_MEMBERS_FILE:?Provide a member credential file}:/etc/caddy/members:ro
+      - ../../dist-web:/srv/margin:ro
+      - tls:/data
+    networks: [lane1, lane2, lane3, lane4, lane5]
+  member1:
+    <<: *worker
+    networks: [lane1]
+    volumes:
+      - vault1:/vault
+      - ${MARGIN_NETWORK_FILE:?Provide the AnySync client config}:/config/any-sync.yml:ro
+  member2:
+    <<: *worker
+    networks: [lane2]
+    volumes:
+      - vault2:/vault
+      - ${MARGIN_NETWORK_FILE:?Provide the AnySync client config}:/config/any-sync.yml:ro
+  member3:
+    <<: *worker
+    networks: [lane3]
+    volumes:
+      - vault3:/vault
+      - ${MARGIN_NETWORK_FILE:?Provide the AnySync client config}:/config/any-sync.yml:ro
+  member4:
+    <<: *worker
+    networks: [lane4]
+    volumes:
+      - vault4:/vault
+      - ${MARGIN_NETWORK_FILE:?Provide the AnySync client config}:/config/any-sync.yml:ro
+  member5:
+    <<: *worker
+    networks: [lane5]
+    volumes:
+      - vault5:/vault
+      - ${MARGIN_NETWORK_FILE:?Provide the AnySync client config}:/config/any-sync.yml:ro
+
+networks:
+  lane1: {}
+  lane2: {}
+  lane3: {}
+  lane4: {}
+  lane5: {}
+
+volumes:
+  tls: {}
+  vault1: {}
+  vault2: {}
+  vault3: {}
+  vault4: {}
+  vault5: {}

@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, normalizePath, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react-swc';
 import { viteStaticCopy } from 'vite-plugin-static-copy';
 import AutoImport from 'unplugin-auto-import/vite';
@@ -86,6 +86,11 @@ function webUploadPlugin(): Plugin {
 					res.end(JSON.stringify({ error: 'Method not allowed' }));
 					return;
 				}
+				if (req.headers.origin !== `http://${req.headers.host}` || req.headers['content-type'] !== 'application/json') {
+					res.statusCode = 403;
+					res.end(JSON.stringify({ error: 'Forbidden' }));
+					return;
+				}
 
 				const chunks: Buffer[] = [];
 				let totalSize = 0;
@@ -140,11 +145,12 @@ function webUploadPlugin(): Plugin {
 
 export default defineConfig(({ mode }) => {
 	const webPort = parseInt(process.env.WEB_PORT || '3030', 10);
+	const hosted = mode === 'hosted';
 
 	return {
 		base: '/',
 		root: '.',
-		publicDir: false,
+		publicDir: hosted ? 'server/web/public' : false,
 		appType: 'mpa',
 
 		resolve: {
@@ -183,10 +189,10 @@ export default defineConfig(({ mode }) => {
 		},
 
 		define: {
-			'SPARK_ONBOARDING_URL': JSON.stringify(process.env.SPARK_ONBOARDING_URL || 'wss://stage1-anytype-spark.anytype.io'),
-			'SPARK_ONBOARDING_TOKEN': JSON.stringify(process.env.SPARK_ONBOARDING_TOKEN || 'spark_92eabe0c7f006ff22b0d81f3974b355556756afd3262249e4a748076c4483869'),
+			'SPARK_ONBOARDING_URL': JSON.stringify(hosted ? '' : (process.env.SPARK_ONBOARDING_URL || 'wss://stage1-anytype-spark.anytype.io')),
+			'SPARK_ONBOARDING_TOKEN': JSON.stringify(hosted ? '' : (process.env.SPARK_ONBOARDING_TOKEN || 'spark_92eabe0c7f006ff22b0d81f3974b355556756afd3262249e4a748076c4483869')),
 			'SPARK_ONBOARDING_NO_AUTH': JSON.stringify(process.env.SPARK_ONBOARDING_NO_AUTH || 'false'),
-			'SENTRY_DSN': JSON.stringify(process.env.SENTRY_DSN || 'https://44e6df81644c4e36b21b1dbea62b8a1a@sentry.anytype.io/3'),
+			'SENTRY_DSN': JSON.stringify(hosted ? '' : (process.env.SENTRY_DSN || 'https://44e6df81644c4e36b21b1dbea62b8a1a@sentry.anytype.io/3')),
 			'IMPORT_AI_ANYTYPE_ENDPOINT': JSON.stringify(process.env.IMPORT_AI_ANYTYPE_ENDPOINT || ''),
 			'IMPORT_AI_ANYTYPE_MODEL': JSON.stringify(process.env.IMPORT_AI_ANYTYPE_MODEL || ''),
 			'IMPORT_AI_ANYTYPE_TOKEN': JSON.stringify(process.env.IMPORT_AI_ANYTYPE_TOKEN || ''),
@@ -337,6 +343,20 @@ export default defineConfig(({ mode }) => {
 					if (fs.existsSync(src)) {
 						let html = fs.readFileSync(src, 'utf8');
 						html = html.replace(/(?:\.\.\/)+(?=js\/|css\/|assets\/)/g, '/');
+						if (hosted) {
+							html = html.replace('<base href="/dist/" />', '<base href="/" />')
+								.replace('<title>Anytype Web</title>', '<title>Margin</title>\n\t\t<link rel="manifest" href="/margin.webmanifest">\n\t\t<link rel="icon" href="/margin-icon.svg" type="image/svg+xml">\n\t\t<link rel="apple-touch-icon" href="/margin-192.png">')
+								.replace('<div class="web-mode-indicator">Web Mode</div>', '');
+							const imgs = path.resolve(__dirname, 'dist-web/img');
+							fs.cpSync(distImgDir, imgs, { recursive: true });
+							fs.cpSync(srcImgDir, imgs, { recursive: true, force: false });
+							const embed = path.resolve(__dirname, 'dist-web/embed');
+							fs.cpSync(path.resolve(__dirname, 'dist/embed'), embed, { recursive: true });
+							fs.copyFileSync(path.resolve(__dirname, 'dist/js/jquery.js'), path.join(embed, 'jquery.js'));
+							const receiver = path.join(embed, 'iframe.html');
+							const content = fs.readFileSync(receiver, 'utf8').replace('../js/jquery.js', './jquery.js');
+							fs.writeFileSync(receiver, content);
+						};
 						fs.writeFileSync(dest, html);
 						fs.unlinkSync(src);
 						try { fs.rmdirSync(path.resolve(__dirname, 'dist-web/dist')); } catch {}
@@ -346,17 +366,17 @@ export default defineConfig(({ mode }) => {
 
 			viteStaticCopy({
 				targets: [
-					{ src: path.join(cMapsDir, '*'), dest: 'cmaps' },
-					{ src: path.join(wasmDir, '*'), dest: 'wasm' },
+					{ src: normalizePath(path.join(cMapsDir, '*')), dest: 'cmaps' },
+					{ src: normalizePath(path.join(wasmDir, '*')), dest: 'wasm' },
 				],
 			}),
 		],
 
 		server: {
 			port: webPort,
-			host: '0.0.0.0',
+			host: '127.0.0.1',
 			hmr: true,
-			cors: true,
+			cors: false,
 		},
 	};
 });

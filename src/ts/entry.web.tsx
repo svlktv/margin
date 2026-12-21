@@ -7,37 +7,42 @@
  * Static imports are hoisted and execute before any other code.
  */
 
-import React from 'react';
-
 // First, set up the Electron mock BEFORE any imports that might use it
 import { electronMock } from './lib/web/electronMock';
+import { hostedWeb, hostedDataPath } from './lib/web/hosted';
+import React from 'react';
 
-// Set up global configuration from URL params or defaults
-const urlParams = new URLSearchParams(window.location.search);
+let theme = '';
+try {
+	theme = JSON.parse(localStorage.getItem('anytype_config') || '{}')?.theme || '';
+} catch {};
+const dark = theme ? (theme === 'dark') : window.matchMedia('(prefers-color-scheme: dark)').matches;
+document.documentElement.classList.add(dark ? 'themeDark' : 'themeLight');
+document.body.style.backgroundColor = dark ? '#171717' : '#fff';
+
+const url = new URL(window.location.href);
 const storedAddress = localStorage.getItem('anytype_serverAddress') || '';
-const serverAddress = urlParams.get('server') ||
-                      (storedAddress.startsWith('http') ? storedAddress : '') ||
-                      'http://127.0.0.1:31008';
-const dataPath = urlParams.get('dataPath') ||
-                 localStorage.getItem('anytype_dataPath') ||
-                 '';
+const serverAddress = hostedWeb ? `${url.origin}/rpc` : (
+	url.searchParams.get('server') || (storedAddress.startsWith('http') ? storedAddress : '') || 'http://127.0.0.1:31008'
+);
+const dataPath = hostedWeb ? hostedDataPath : (
+	url.searchParams.get('dataPath') || localStorage.getItem('anytype_dataPath') || ''
+);
 
-// Store settings for future use
-localStorage.setItem('anytype_serverAddress', serverAddress);
-if (dataPath) {
-	localStorage.setItem('anytype_dataPath', dataPath);
-}
+if (!hostedWeb) {
+	localStorage.setItem('anytype_serverAddress', serverAddress);
+	if (dataPath) localStorage.setItem('anytype_dataPath', dataPath);
+};
 
-// Clean config params from URL, keep the pathname
-if (urlParams.has('server') || urlParams.has('dataPath')) {
-	const cleanUrl = window.location.pathname || '/';
-	window.history.replaceState({}, '', cleanUrl);
-}
+if (url.searchParams.has('server') || url.searchParams.has('dataPath')) {
+	url.searchParams.delete('server');
+	url.searchParams.delete('dataPath');
+	window.history.replaceState({}, '', url);
+};
 
 // Deep link: save initial URL path as redirect for the app to pick up after auth
-const initialPath = window.location.pathname;
-if (initialPath && (initialPath !== '/')) {
-	localStorage.setItem('anytype_redirect', JSON.stringify(initialPath));
+if (url.pathname !== '/') {
+	localStorage.setItem('anytype_redirect', JSON.stringify(url.pathname + url.search));
 }
 
 // Configure the global config object
@@ -52,14 +57,15 @@ if (initialPath && (initialPath !== '/')) {
 // Mark this as web version
 (window as any).isWebVersion = true;
 
-// Request notification permission
-if ('Notification' in window && Notification.permission === 'default') {
-	Notification.requestPermission();
-}
+if (hostedWeb && 'serviceWorker' in navigator) {
+	navigator.serviceWorker.register('/margin-sw.js').catch(() => {
+		console.warn('Margin could not register its offline page');
+	});
+};
 
-console.log('[Anytype Web] Started with server:', serverAddress);
-console.log('[Anytype Web] Data path:', dataPath || '(default - will be set by backend)');
-console.log('[Anytype Web] To configure, add URL params: ?server=http://HOST:PORT&dataPath=/path/to/data');
+if (!hostedWeb && 'Notification' in window && Notification.permission === 'default') {
+	Notification.requestPermission();
+};
 
 // Use dynamic imports to ensure window.Electron is set up first
 async function bootstrap() {

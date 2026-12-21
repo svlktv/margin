@@ -3,11 +3,23 @@
  * This enables running Anytype in a standard web browser without Electron.
  */
 
+import { hostedWeb, hostedDataPath } from './hosted';
+
 /**
  * Upload a file to the dev server and get a real filesystem path.
  * The dev server writes the file to a temp directory that the backend can access.
  */
 async function uploadFileToServer(file: File): Promise<string> {
+	if (hostedWeb) {
+		const response = await fetch('/api/web-upload', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/octet-stream', 'X-Margin-Filename': encodeURIComponent(file.name) },
+			body: file,
+		});
+		if (!response.ok) throw new Error(`Upload failed: ${response.status}`);
+		return (await response.json()).path;
+	};
+
 	// Read file as base64
 	const base64 = await new Promise<string>((resolve, reject) => {
 		const reader = new FileReader();
@@ -250,7 +262,8 @@ class ElectronMock {
 		});
 
 		handlers.set('setBadge', (args) => {
-			document.title = args[0] ? `(${args[0]}) Anytype` : 'Anytype';
+			const name = hostedWeb ? 'Margin' : 'Anytype';
+			document.title = args[0] ? `(${args[0]}) ${name}` : name;
 			return true;
 		});
 
@@ -367,6 +380,8 @@ class ElectronMock {
 	// Get data path from URL params, localStorage, or window config
 	// This path must be writable by the anytypeHelper backend
 	private getDataPath = (): string => {
+		if (hostedWeb) return hostedDataPath;
+
 		// Check URL params first
 		const urlParams = new URLSearchParams(window.location.search);
 		const urlDataPath = urlParams.get('dataPath');

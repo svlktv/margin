@@ -6,6 +6,7 @@ import { chatStatus } from 'Lib/chatStatus';
 import { membership } from 'Lib/membership';
 import { powerState } from 'Lib/powerState';
 import { clearAiLink } from 'Lib/aiConnect/link';
+import { hostedWeb, hostedNetworkPath } from 'Lib/web/hosted';
 
 interface NetworkConfig {
 	mode: I.NetworkMode;
@@ -63,6 +64,8 @@ class AuthStore {
 	};
 
 	get networkConfig (): NetworkConfig {
+		if (hostedWeb) return { mode: I.NetworkMode.Custom, path: hostedNetworkPath, preferYamux: true };
+
 		const obj = Storage.get('networkConfig') || {};
 
 		return {
@@ -90,7 +93,7 @@ class AuthStore {
 		const port = Number(obj.port);
 
 		return {
-			enabled: obj.enabled !== false,
+			enabled: !hostedWeb && (obj.enabled !== false),
 			port: this.isValidLocalApiPort(port) ? port : localApiDefaultPort(),
 		};
 	};
