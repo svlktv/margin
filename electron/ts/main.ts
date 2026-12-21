@@ -35,6 +35,10 @@ import Cors from '../json/cors.json';
 import { AppWindow } from './types';
 
 const protocol = 'anytype';
+const marginPreview = process.env.MARGIN_PREVIEW === '1';
+if (marginPreview) {
+	app.setName('Margin');
+};
 const binPath = fixPathForAsarUnpack(path.join(__dirname, 'dist', `anytypeHelper${is.windows ? '.exe' : ''}`));
 const store = getSafeStorage();
 registerChatStatus();
@@ -89,7 +93,7 @@ if (disableGpu) {
 // On Linux, protocol registration is handled by registerLinuxProtocolHandler()
 // which checks for an existing .desktop file before writing. Electron's built-in
 // setAsDefaultProtocolClient would overwrite .desktop files on every launch.
-if (!is.linux) {
+if (!marginPreview && !is.linux) {
 	app.removeAsDefaultProtocolClient(protocol);
 
 	if (!process.defaultApp) {
@@ -98,7 +102,7 @@ if (!is.linux) {
 };
 
 if (!is.macos && (process.argv.length >= 2)) {
-	if (process.defaultApp && !is.linux) {
+	if (!marginPreview && process.defaultApp && !is.linux) {
 		app.setAsDefaultProtocolClient(protocol, process.execPath, [ path.resolve(process.argv[1]) ]);
 	};
 	deeplinkingUrl = Util.canonicalDeepLink(process.argv.find(arg => arg.startsWith(`${protocol}://`)));
@@ -375,16 +379,20 @@ function createWindow () {
 	});
 
 	UpdateManager.setWindow(mainWindow);
-	UpdateManager.init();
+	if (!marginPreview) {
+		UpdateManager.init();
+	};
 
 	MenuManager.setWindow(mainWindow);
 	MenuManager.initMenu();
-	MenuManager.initTray();
-	MenuManager.initDock();
-	MenuManager.initGlobalShortcuts();
 
-	installNativeMessagingHost();
-	Util.registerLinuxProtocolHandler();
+	if (!marginPreview) {
+		MenuManager.initTray();
+		MenuManager.initDock();
+		MenuManager.initGlobalShortcuts();
+		installNativeMessagingHost();
+		Util.registerLinuxProtocolHandler();
+	};
 
 	// The approval window has no session and no Api id, so it reports the user's decision directly
 	ipcMain.on('linkApprovalDecision', (e: Electron.IpcMainEvent, param: any) => {

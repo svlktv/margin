@@ -5,10 +5,13 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Button, Icon, Widget, WidgetHome, ObjectName, Label, SpaceName, Sync } from 'Component';
 import { I, C, M, S, U, J, keyboard, analytics, translate, scrollOnMove, Storage, Dataview, sidebar, Action } from 'Lib';
 import WidgetTreeSection from 'Component/widget/tree/section';
+import { openDailyReport } from 'Lib/dailyReport';
+import { hasReportAccess } from 'Lib/reportSpace';
 
 const SidebarPageWidget = forwardRef<{}, I.SidebarPageComponent>((props, ref) => {
 
 	const [ previewId, setPreviewId ] = useState('');
+	const [ openingReport, setOpeningReport ] = useState(false);
 	const [ , setDummy ] = useState(0);
 	const forceUpdate = () => setDummy(v => v + 1);
 	const { widgets } = S.Block;
@@ -32,6 +35,17 @@ const SidebarPageWidget = forwardRef<{}, I.SidebarPageComponent>((props, ref) =>
 	const frameRef = useRef<number>(0);
 	const dragEndHandlerRef = useRef<(() => void) | null>(null);
 	const syntheticBlockCacheRef = useRef<Map<string, I.Block>>(new Map());
+
+	const onDailyReport = async () => {
+		setOpeningReport(true);
+		try {
+			await openDailyReport();
+		} catch (error) {
+			Preview.toastShow({ text: error instanceof Error ? error.message : translate('marginDailyReportError') });
+		} finally {
+			setOpeningReport(false);
+		};
+	};
 
 	if (isLinksView) {
 		cnb.push('isLinksView');
@@ -748,7 +762,7 @@ const SidebarPageWidget = forwardRef<{}, I.SidebarPageComponent>((props, ref) =>
 		const sections = getSections();
 		const members = U.Space.getParticipantsList([ I.ParticipantStatus.Active ]);
 		const hasMembers = members.length > 1;
-		const showMembers = !spaceview.isOneToOne && !spaceview.isPersonal && (hasMembers || canModerate);
+		const showMembers = !spaceview.isOneToOne && !spaceview.isPersonal && !hasReportAccess(space) && (hasMembers || canModerate);
 
 		head = (
 			<>
@@ -811,6 +825,17 @@ const SidebarPageWidget = forwardRef<{}, I.SidebarPageComponent>((props, ref) =>
 					getObject={id => getObject(spaceBlock, id)}
 				/>
 				<SpaceName />
+
+				<button
+					type="button"
+					className="marginDailyReport"
+					disabled={openingReport}
+					aria-busy={openingReport}
+					onClick={onDailyReport}
+				>
+					<Icon name="type/journal" size={16} color="default" />
+					{translate('marginDailyReport')}
+				</button>
 
 				{sections.map((section, i) => {
 					const isSectionPin = section.id == I.WidgetSection.Pin;

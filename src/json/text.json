@@ -1,4 +1,10 @@
 {
+	"marginDailyReport": "My daily report",
+	"marginReportSpace": "Private reports",
+	"marginReportSpacePrivate": "Private reports stay in this channel. Publish an individual report when it's ready to share.",
+	"marginDailyReportTitle": "Daily report · %s",
+	"marginDailyReportError": "Couldn't open the daily report. Try again.",
+	"marginDailyReportPersonalSpaceRequired": "Open your personal space and try again.",
 	"commonError": "Error",
 	"commonOr": "or",
 	"commonWhere": "Where",

@@ -1,4 +1,5 @@
 import React, { FC, useState, useRef, useEffect, useCallback } from 'react';
+import { startDailyReportSchedule } from 'Lib/dailyReport';
 import * as hs from 'history';
 import * as Sentry from '@sentry/browser';
 import raf from 'raf';
@@ -748,6 +749,7 @@ const App: FC = () => {
 
 	useEffect(() => {
 		init();
+		const stopDailyReportSchedule = startDailyReportSchedule(history);
 		const disposeApprovalSpaces = reaction(
 			() => approvalSpaces(U.Menu.getVaultItems(), S.Auth.account?.info?.techSpaceId || ''),
 			spaces => Renderer.send('linkApprovalSpaces', { spaces }),
@@ -757,6 +759,7 @@ const App: FC = () => {
 		const disposeAiConnect = startAiConnect({ ...windowEnv(), notify: item => S.Notification.add(new M.Notification(item)) });
 
 		return () => {
+			stopDailyReportSchedule();
 			disposeApprovalSpaces();
 			disposeAiConnect();
 			unregisterIpcEvents();

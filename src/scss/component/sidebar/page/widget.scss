@@ -165,3 +165,10 @@ $gradient: linear-gradient(90deg, rgba(247, 247, 247, 0) 0%, var(--color-shape-h
 
 	.buttons { display: flex; flex-direction: column; }
 }
+.marginDailyReport {
+	display: flex; align-items: center; gap: 8px; margin: 0px 8px 8px;
+	padding: 4px 0px; border: 0px; background: none;
+	color: var(--color-text-secondary); font: inherit; text-align: left;
+}
+.marginDailyReport:not(:disabled):hover,
+.marginDailyReport:focus-visible { color: var(--color-text-primary); }

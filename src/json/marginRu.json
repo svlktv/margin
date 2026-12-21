@@ -1,0 +1,8 @@
+{
+	"marginDailyReport": "Мой отчёт",
+	"marginReportSpace": "Личные отчёты",
+	"marginReportSpacePrivate": "Этот канал для личных черновиков. Чтобы поделиться отчётом, опубликуйте его страницу.",
+	"marginDailyReportTitle": "Отчёт за %s",
+	"marginDailyReportError": "Не удалось открыть отчёт. Попробуйте ещё раз.",
+	"marginDailyReportPersonalSpaceRequired": "Откройте личное пространство и попробуйте ещё раз."
+}

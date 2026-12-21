@@ -1,6 +1,7 @@
 import * as I from 'Interface';
 import { apiKeyCreateError } from 'Lib/apiKey';
 import { isValidLinkGrant } from 'Lib/linkApprovalGrant';
+import { hasReportAccess } from 'Lib/reportSpace';
 
 export const InitialSetParameters = (platform: I.Platform, version: string, workDir: string, logLevel: string, doNotSendLogs: boolean, doNotSaveLogs: boolean, callBack?: (message: any) => void) => {
 	dispatcher.request('InitialSetParameters', {
@@ -1859,7 +1860,18 @@ export const MembershipV2SubscribeToUpdates = (email: string, callBack?: (messag
 
 // ---------------------- SPACE ---------------------- //
 
+const blockReportSpaceSharing = (spaceId: string, callBack?: (message: any) => void): boolean => {
+	if (!hasReportAccess(spaceId)) {
+		return false;
+	};
+	callBack?.({ error: { code: 1, description: translate('marginReportSpacePrivate') } });
+	return true;
+};
+
 export const SpaceInviteGenerate = (spaceId: string, inviteType?: I.InviteType, permissions?: I.ParticipantPermissions, shareWithinSpace?: boolean, callBack?: (message: any) => void) => {
+	if (blockReportSpaceSharing(spaceId, callBack)) {
+		return;
+	};
 	dispatcher.request('SpaceInviteGenerate', {
 		spaceId,
 		inviteType: inviteType as number || 0,
@@ -1895,6 +1907,9 @@ export const SpaceStopSharing = (spaceId: string, callBack?: (message: any) => v
 };
 
 export const SpaceMakeShareable = (spaceId: string, callBack?: (message: any) => void) => {
+	if (blockReportSpaceSharing(spaceId, callBack)) {
+		return;
+	};
 	dispatcher.request('SpaceMakeShareable', { spaceId }, callBack);
 };
 
@@ -1941,6 +1956,9 @@ export const SpaceParticipantRemove = (spaceId: string, identities: string[], ca
 };
 
 export const SpaceParticipantsAddList = (spaceId: string, identities: string[], permissions: I.ParticipantPermissions, callBack?: (message: any) => void) => {
+	if (blockReportSpaceSharing(spaceId, callBack)) {
+		return;
+	};
 	dispatcher.request('SpaceParticipantsAddList', {
 		spaceId,
 		identities,

@@ -1,6 +1,7 @@
 import React, { forwardRef, useRef, useState, useEffect, MouseEvent } from 'react';
 import { Title, Input, Label, Switch, Button, Icon, Error, Loader } from 'Component';
 import * as I from 'Interface';
+import { hasReportAccess } from 'Lib/reportSpace';
 
 const MenuPublish = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 
@@ -24,7 +25,7 @@ const MenuPublish = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	const domain = U.Space.getPublishDomain();
 	const url = U.Space.getPublishUrl(slug);
 	const items: any[] = [
-		(!spaceview.isPersonal && !spaceview.isOneToOne ?
+		(!spaceview.isPersonal && !spaceview.isOneToOne && !hasReportAccess(space) ?
 		{
 			id: 'space',
 			icon: 'publish/member',

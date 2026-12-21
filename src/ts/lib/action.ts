@@ -8,6 +8,7 @@ import Download from 'Lib/download';
 import { focus } from 'Lib/focus';
 import { getExportResultStatus } from 'Lib/util/exportReport';
 import { aiAppsObject } from 'Lib/aiConnect/entry';
+import { hasReportAccess } from 'Lib/reportSpace';
 
 class Action {
 
@@ -1503,6 +1504,10 @@ class Action {
 	};
 
 	openSpaceShare (route: string) {
+		if (hasReportAccess(S.Common.space)) {
+			Preview.toastShow({ text: translate('marginReportSpacePrivate') });
+			return;
+		};
 		this.openSettings('spaceShare', route);
 	};
 

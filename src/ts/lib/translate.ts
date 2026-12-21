@@ -1,4 +1,5 @@
 import defaultData from 'json/text.json';
+import marginRu from 'json/marginRu.json';
 
 type TranslationData = Record<string, string>;
 
@@ -23,5 +24,6 @@ export const translate = (key: string, force?: string): string => {
 		};
 	};
 
-	return data[key] || (defaultData as TranslationData)[key] || `⚠️${key}⚠️`;
+	const marginData: TranslationData = lang === 'ru-RU' ? marginRu : {};
+	return marginData[key] || data[key] || (defaultData as TranslationData)[key] || `⚠️${key}⚠️`;
 };
