@@ -66,10 +66,10 @@ export default {
 
 		graph: {
 			bg: '#ffffff',
-			link: '#dfddd0',
-			arrow: '#b6b6b6',
+			link: '#8c8c8c',
+			arrow: '#757575',
 			node: '#b6b6b6',
-			text: '#b6b6b6',
+			text: '#606060',
 			muted: '#828282',
 			highlight: '#fe9a00',
 			selected: '#2aa7ee',
