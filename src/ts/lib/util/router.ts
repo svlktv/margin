@@ -197,6 +197,7 @@ class UtilRouter {
 
 		S.Menu.closeAll();
 		S.Popup.closeAll();
+		sidebar.closeCompactPanel(false);
 		focus.clear(true);
 
 		if (S.Common.getRightSidebarState(false).page == 'object/tableOfContents') {

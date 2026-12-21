@@ -155,6 +155,32 @@ class Sidebar {
 	timeoutPanel = 0;
 	subPageOpId = 0;
 	autoHideArmed = false;
+	private compactPanel: I.SidebarPanel | null = null;
+	private compactTrigger: HTMLElement | null = null;
+
+	isCompact (): boolean {
+		return window.innerWidth <= J.Size.sidebar.compact;
+	};
+
+	private showCompactPanel (panel: I.SidebarPanel): void {
+		if (this.compactPanel === panel) return;
+		if (this.compactPanel === null && document.activeElement instanceof HTMLElement) {
+			this.compactTrigger = document.activeElement;
+		};
+		this.compactPanel = panel;
+		this.resizePage(false, null, null, false);
+		U.Dom.get('marginCompactBackdrop')?.focus();
+	};
+
+	closeCompactPanel (restoreFocus = true): boolean {
+		if (this.compactPanel === null) return false;
+		const trigger = this.compactTrigger;
+		this.compactPanel = null;
+		this.compactTrigger = null;
+		this.resizePage(false, null, null, false);
+		if (restoreFocus && trigger?.isConnected) trigger.focus();
+		return true;
+	};
 
 	/**
 	 * Initializes sidebar objects and state from storage.
@@ -196,7 +222,8 @@ class Sidebar {
 		const key = [ panel, ns ].join('');
 		const param = this.getSizeParam(panel);
 
-		return this.panelData[key] || { width: param.default, isClosed: true, savedClosed: false };
+		const data = this.panelData[key] || { width: param.default, isClosed: true, savedClosed: false };
+		return !isPopup && this.isCompact() ? { ...data, isClosed: this.compactPanel !== panel } : data;
 	};
 
 	/**
@@ -269,6 +296,11 @@ class Sidebar {
 	 * Closes the sidebar with animation and updates state.
 	 */
 	leftPanelClose (animate: boolean, save: boolean): void {
+		if (this.isCompact()) {
+			if (this.compactPanel === I.SidebarPanel.Left) this.closeCompactPanel();
+			return;
+		};
+
 		const { isClosed } = this.getData(I.SidebarPanel.Left);
 		if (this.isAnimating || isClosed) {
 			return;
@@ -303,6 +335,11 @@ class Sidebar {
 	 * @param {number} [width] - The width to open the sidebar to.
 	 */
 	leftPanelOpen (width: number, animate: boolean, save: boolean): void {
+		if (this.isCompact()) {
+			this.showCompactPanel(I.SidebarPanel.Left);
+			return;
+		};
+
 		const { isClosed } = this.getData(I.SidebarPanel.Left);
 		if (this.isAnimating || !isClosed) {
 			return;
@@ -388,6 +425,11 @@ class Sidebar {
 	 * Closes the sidebar with animation and updates state.
 	 */
 	rightPanelClose (isPopup: boolean, animate?: boolean): void {
+		if (!isPopup && this.isCompact()) {
+			if (this.compactPanel === I.SidebarPanel.Right) this.closeCompactPanel();
+			return;
+		};
+
 		const { isClosed } = this.getData(I.SidebarPanel.Right, isPopup);
 		if (this.isAnimating || isClosed) {
 			return;
@@ -424,6 +466,12 @@ class Sidebar {
 	 * @param {number} [width] - The width to open the sidebar to.
 	 */
 	rightPanelOpen (isPopup: boolean, state: Partial<I.SidebarRightState>, width?: number, animate?: boolean): void {
+		if (!isPopup && this.isCompact()) {
+			this.showCompactPanel(I.SidebarPanel.Right);
+			S.Common.setRightSidebarState(false, state);
+			return;
+		};
+
 		const { isClosed } = this.getData(I.SidebarPanel.Right, isPopup);
 		if (this.isAnimating || !isClosed) {
 			return;
@@ -489,6 +537,11 @@ class Sidebar {
 	};
 
 	leftPanelSubPageClose (animate: boolean, save: boolean) {
+		if (this.isCompact()) {
+			if (this.compactPanel === I.SidebarPanel.SubLeft) this.closeCompactPanel();
+			return;
+		};
+
 		if (this.isAnimating) {
 			return;
 		};
@@ -550,6 +603,21 @@ class Sidebar {
 	};
 
 	leftPanelSubPageOpen (id: string, animate: boolean, save: boolean) {
+		if (this.isCompact()) {
+			const state = S.Common.getLeftSidebarState();
+			if (state.subPage !== id) S.Common.setLeftSidebarState(state.page, id);
+			if (animate) {
+				this.showCompactPanel(I.SidebarPanel.SubLeft);
+			} else {
+				// Restore the channel panel on a larger screen, including after a cold phone start.
+				const data = this.panelData[I.SidebarPanel.SubLeft];
+				if (data.isClosed && !data.savedClosed) {
+					this.setData(I.SidebarPanel.SubLeft, false, { isClosed: false }, save);
+				};
+			};
+			return;
+		};
+
 		if (this.isAnimating) {
 			return;
 		};
@@ -651,6 +719,12 @@ class Sidebar {
 	};
 
 	toggleBothPanels () {
+		if (this.isCompact()) {
+			S.Menu.closeAll();
+			if (!this.closeCompactPanel()) this.showCompactPanel(I.SidebarPanel.Left);
+			return;
+		};
+
 		if (this.isAnimating) {
 			return;
 		};
@@ -714,7 +788,7 @@ class Sidebar {
 
 		if (
 			this.isAnimating ||
-			!hideSidebar ||
+			!hideSidebar || this.isCompact() ||
 			!keyboard.isMain() ||
 			!windowIsFocused ||
 			keyboard.isMainSettings()
@@ -848,6 +922,7 @@ class Sidebar {
 		const { alwaysShowTabs } = config;
 		const isAuth = keyboard.isAuth();
 		const isMain = keyboard.isMain();
+		const compact = !isPopup && this.updateCompactLayout(isMain, page);
 		const isMainVoidError = keyboard.isMainVoidError();
 		const isMainHistory = keyboard.isMainHistory();
 		const isPopupMainHistory = keyboard.isPopupMainHistory();
@@ -870,9 +945,10 @@ class Sidebar {
 			widthRight = objRight.offsetWidth ?? 0;
 		};
 
-		if (isPopup) {
+		if (isPopup || compact) {
 			widthLeft = 0;
 		};
+		if (compact) widthRight = 0;
 
 		if (!isMain || isMainVoidError) {
 			widthLeft = 0;
@@ -953,6 +1029,39 @@ class Sidebar {
 		};
 
 		U.Dom.eventDispatch(window, 'sidebarResize');
+	};
+
+	private updateCompactLayout (isMain: boolean, page: HTMLElement | null): boolean {
+		const app = U.Dom.get('appContainer');
+		if (!app) return false;
+		const compact = isMain && this.isCompact();
+		const wasCompact = app.classList.contains('marginCompact');
+		app.classList.toggle('marginCompact', compact);
+
+		if (!compact) {
+			this.compactPanel = null;
+			this.compactTrigger = null;
+			if (wasCompact) {
+				for (const panel of [ I.SidebarPanel.Left, I.SidebarPanel.SubLeft, I.SidebarPanel.Right ]) {
+					this.setStyle(panel, false, this.panelData[panel]);
+				};
+			};
+		};
+
+		const active = this.compactPanel;
+		if (active !== null) {
+			app.dataset.marginPanel = active;
+			app.style.setProperty('--margin-panel-width', `${this.getData(active).width}px`);
+		} else {
+			delete app.dataset.marginPanel;
+			app.style.removeProperty('--margin-panel-width');
+		};
+		const backdrop = U.Dom.get('marginCompactBackdrop');
+		if (backdrop) backdrop.hidden = active === null;
+		if (page) page.inert = active !== null;
+		const tabs = U.Dom.select('.marginDesktopTabs', app);
+		if (tabs) tabs.inert = active !== null;
+		return compact;
 	};
 
 	/**

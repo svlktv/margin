@@ -117,4 +117,24 @@ html.platformLinux {
 	}
 }
 
+.marginCompactBackdrop {
+	position: fixed; inset: 0; z-index: 22;
+	border: 0; background: rgba(0, 0, 0, 0.25); cursor: pointer;
+}
+.marginCompactBackdrop:focus-visible { outline: 2px solid var(--color-text-secondary); outline-offset: -2px; }
+
+#appContainer.marginCompact {
+	#sidebarLeft, .pageFlex.isFull > #sidebarRight { width: auto !important; padding: 0; }
+	#sidebarLeft > .pageWrapper, #sidebarLeft > .subPageWrapper, .pageFlex.isFull > #sidebarRight { display: none; }
+
+	&[data-margin-panel='left'] #sidebarLeft > .pageWrapper,
+	&[data-margin-panel='subLeft'] #sidebarLeft > .subPageWrapper,
+	&[data-margin-panel='right'] .pageFlex.isFull > #sidebarRight {
+		display: flex; width: min(var(--margin-panel-width), calc(100vw - 48px)) !important;
+		background: var(--color-bg-primary); transform: none !important; z-index: 24;
+		.resize-h { display: none; }
+	}
+	&[data-margin-panel='left'] #sidebarLeft > .pageWrapper { padding-left: 8px; }
+}
+
 @import "./progress";

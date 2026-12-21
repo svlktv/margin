@@ -5,6 +5,7 @@ import * as I from 'Interface';
 
 interface Props {
 	id?: string;
+	ariaLabel?: string;
 	name?: string;
 	icon?: string;
 	color?: string;
@@ -33,6 +34,7 @@ interface Props {
 
 const Icon = forwardRef<HTMLDivElement, Props>(({
 	id = '',
+	ariaLabel,
 	name = '',
 	icon = '',
 	color = '',
@@ -127,6 +129,16 @@ const Icon = forwardRef<HTMLDivElement, Props>(({
 		<motion.div
 			ref={ref || nodeRef}
 			id={id}
+			aria-label={ariaLabel}
+			role={ariaLabel && onClick ? 'button' : undefined}
+			tabIndex={ariaLabel && onClick ? 0 : undefined}
+			onKeyDown={ariaLabel && onClick ? e => {
+				if (e.key === 'Enter' || e.key === ' ') {
+					e.preventDefault();
+					e.stopPropagation();
+					e.currentTarget.click();
+				};
+			} : undefined}
 			draggable={draggable}
 			className={cn.join(' ')}
 			style={style}

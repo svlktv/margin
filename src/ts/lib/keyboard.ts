@@ -148,18 +148,22 @@ class Keyboard {
 
 		const data = sidebar.getData(I.SidebarPanel.Left, false);
 		const windowWidth = window.innerWidth;
+		const prevWindowWidth = this.windowWidth;
+		this.windowWidth = windowWidth;
+		if (sidebar.isCompact()) return;
+
+		const panels = [ data, sidebar.getData(I.SidebarPanel.SubLeft), sidebar.getData(I.SidebarPanel.Right) ];
+		const reservedWidth = panels.reduce((width, panel) => width + (panel.isClosed ? 0 : panel.width), 0);
 		const { close, open } = getResizeDecision({
 			windowWidth,
-			prevWindowWidth: this.windowWidth,
-			containerWidth: container.clientWidth,
+			prevWindowWidth: prevWindowWidth <= J.Size.sidebar.compact ? 0 : prevWindowWidth,
+			containerWidth: windowWidth - reservedWidth,
 			leftClosed: data.isClosed,
 			leftSavedClosed: data.savedClosed,
 			leftWidth: data.width,
 			threshold: J.Size.sidebar.left.threshold.close,
 			hideSidebar: S.Common.hideSidebar,
 		});
-
-		this.windowWidth = windowWidth;
 
 		if (close) {
 			sidebar.leftPanelClose(false, false);
@@ -359,6 +363,9 @@ class Keyboard {
 					};
 				};
 			} else 
+			if (sidebar.closeCompactPanel()) {
+				return;
+			} else
 			if (selectedBlockIds.length || selectedRecordIds.length) {
 				selection.clear();
 			} else

@@ -2,7 +2,7 @@
 
 .popups {
 	.popup.popupExport {
-		.innerWrap { width: 672px; padding: 48px 48px 32px 48px; }
+		.innerWrap { width: min(672px, calc(100vw - 24px)); padding: clamp(20px, 7vw, 48px) clamp(20px, 7vw, 48px) 32px; }
 		.title { @include text-header1; margin-bottom: 20px; }
 
 		.notice {

@@ -10,6 +10,7 @@ export default {
 	},
 
 	sidebar: {
+		compact: 820,
 		default: { min: 240, max: 480, default: 336 },
 		left: { 
 			min: 72, max: 480, default: 284, 

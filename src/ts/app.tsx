@@ -786,6 +786,14 @@ const App: FC = () => {
 
 					<div id="dragPanel" />
 					<div id="tooltipContainer" />
+					<button
+						id="marginCompactBackdrop"
+						className="marginCompactBackdrop"
+						type="button"
+						aria-label={translate('menuVaultStyleCloseSidebar')}
+						hidden={true}
+						onClick={() => sidebar.closeCompactPanel()}
+					/>
 
 					<PreviewIndex />
 					<Toast />

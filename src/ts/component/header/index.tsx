@@ -108,6 +108,7 @@ const Header = forwardRef<{}, Props>((props, ref) => {
 			<>
 				<Icon
 					name="widget/vaultToggle" className="vaultToggle" withBackground={true}
+					ariaLabel={translate('commonVault')}
 					onClick={() => sidebar.leftPanelToggle(true, true)}
 					tooltipParam={{
 						text: translate('commonVault'),
@@ -116,6 +117,7 @@ const Header = forwardRef<{}, Props>((props, ref) => {
 				/>
 				<Icon
 					name="header/widget" withBackground={true}
+					ariaLabel={translate('commonWidgets')}
 					onClick={() => sidebar.leftPanelSubPageToggle('widget', true, true)}
 					inner={bullet}
 					tooltipParam={{

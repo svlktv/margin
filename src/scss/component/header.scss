@@ -83,6 +83,17 @@
 	.side.left { transition: padding-left $transitionSidebarTime $easeDecelerate; }
 }
 
+#appContainer.marginCompact .pageFlex.isFull .header {
+	.side.center { min-width: 0; overflow: hidden; }
+	.side.left, .side.right { min-width: 0; padding-inline: 8px; gap: 4px; }
+}
+
+@media (max-width: 380px) {
+	#appContainer.marginCompact .pageFlex.isFull .header {
+		#button-header-favorite, #button-header-pin, #button-recently-open { display: none; }
+	}
+}
+
 .header.authIndex,
 .header.authLogout { height: 52px; width: 100% !important; }
 

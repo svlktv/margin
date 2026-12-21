@@ -807,6 +807,7 @@ const SidebarPageWidget = forwardRef<{}, I.SidebarPageComponent>((props, ref) =>
 					<Icon
 						id="button-widget-panel-toggle"
 						name="widget/vaultToggle"
+						ariaLabel={translate('commonVault')}
 						className="vaultToggle"
 						withBackground={true}
 						onClick={() => sidebar.leftPanelToggle(true, true)}

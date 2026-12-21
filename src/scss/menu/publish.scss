@@ -1,7 +1,7 @@
 @import "~scss/_mixins";
 
 .menus .menu.menuPublish {
-	width: var(--menu-width-large);
+	width: min(var(--menu-width-large), calc(100vw - 20px));
 
 	.content { display: flex; flex-direction: column; gap: 8px; padding: 16px; }
 	.menuHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
