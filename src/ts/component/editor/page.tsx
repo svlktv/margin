@@ -11,6 +11,7 @@ import { focus } from 'Lib/focus';
 import { presence } from 'Lib/presence';
 import { virtualBlock } from 'Lib/virtualBlock';
 import { useScrollRestore } from 'Hook';
+import useSharedTextRefresh from 'Hook/useSharedTextRefresh';
 import { computeRestoreScrollTop } from 'Lib/util/scrollAnchor';
 import { getTopLevelIds, getIndentTargetId } from 'Lib/util/blockSelection';
 
@@ -50,6 +51,10 @@ const EditorPage = forwardRef<I.BlockRef, Props>((props, ref) => {
 	const resizePageRef = useRef<(callBack?: () => void) => void>(null);
 	// Block materialized by arrow-entry into an open empty toggle (JS-8420) — ephemeral until the user interacts with it
 	const emptyToggleEntry = useRef({ pending: false, blockId: '' });
+
+	const spaceId = S.Common.space;
+	const shared = U.Space.getSpaceviewBySpaceId(spaceId)?.isShared;
+	useSharedTextRefresh(rootId, spaceId, S.Auth.account?.id, !!root && !!shared && !isPopup);
 
 	useEffect(() => {
 		open();

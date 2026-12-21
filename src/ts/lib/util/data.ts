@@ -56,6 +56,11 @@ class UtilData {
 	private cleanupSuggestionsTimeout = 0;
 	private treeProbeSubId = '';
 	private treeProbeDisposer: IReactionDisposer = null;
+	private textWrites = new WeakMap<I.Block, { version: number; pending: number }>();
+
+	getTextWriteState (block: I.Block) {
+		return this.textWrites.get(block);
+	};
 
 	/**
 	 * Probes the space once for cleanup suggestions so the Bin widget can surface even
@@ -684,11 +689,21 @@ class UtilData {
 			return;
 		};
 
+		const previousWrite = this.textWrites.get(block);
+		this.textWrites.set(block, {
+			version: (previousWrite?.version || 0) + 1,
+			pending: (previousWrite?.pending || 0) + 1,
+		});
+
 		if (update) {
 			S.Block.updateContent(rootId, blockId, { text, marks });
 		};
 
-		C.BlockTextSetText(rootId, blockId, text, marks, focus.state.range, callBack);
+		C.BlockTextSetText(rootId, blockId, text, marks, focus.state.range, message => {
+			const current = this.textWrites.get(block);
+			this.textWrites.set(block, { version: current.version, pending: current.pending - 1 });
+			callBack?.(message);
+		});
 	};
 
 	/**

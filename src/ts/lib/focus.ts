@@ -33,7 +33,7 @@ class Focus {
 	 * @param {I.TextRange} range - The text range to select.
 	 * @returns {Focus} The Focus instance.
 	 */
-	set (id: string, range: I.TextRange): Focus {
+	set (id: string, range: I.TextRange, notifyMiddleware = true): Focus {
 		if (!range) {
 			return;
 		};
@@ -53,7 +53,7 @@ class Focus {
 
 		// The virtual placeholder has no middleware-side block — focusing it must
 		// not produce any middleware calls
-		if (!virtualBlock.isVirtualId(id)) {
+		if (notifyMiddleware && !virtualBlock.isVirtualId(id)) {
 			C.BlockSetCarriage(keyboard.getRootId(), id, range);
 		};
 		return this;

@@ -413,6 +413,11 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 	};
 
 	const onInput = () => {
+		// Presence can re-render the editor before keyup. Keep the saved caret
+		// at the browser's new position before a render can restore it.
+		if (!keyboard.isComposition) {
+			focus.set(id, getRange(), false);
+		};
 		onUpdate?.();
 	};
 	
