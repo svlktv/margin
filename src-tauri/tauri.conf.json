@@ -19,6 +19,7 @@
 		"active": true,
 		"targets": ["nsis"],
 		"externalBin": ["binaries/anytypeHelper"],
+		"resources": { "binaries/WebView2Loader.dll": "WebView2Loader.dll" },
 		"icon": ["icons/margin.ico"]
 	}
 }
