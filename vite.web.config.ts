@@ -348,7 +348,6 @@ export default defineConfig(({ mode }) => {
 						html = html.replace(/(?:\.\.\/)+(?=js\/|css\/|assets\/)/g, '/');
 						if (margin) {
 							html = html.replace('<base href="/dist/" />', '<base href="/" />')
-								.replace('<title>Anytype Web</title>', '<title>Margin</title>')
 								.replace('<div class="web-mode-indicator">Web Mode</div>', '');
 							if (hosted) {
 								html = html.replace('<title>Margin</title>', '<title>Margin</title>\n\t\t<link rel="manifest" href="/margin.webmanifest">\n\t\t<link rel="icon" href="/margin-icon.svg" type="image/svg+xml">\n\t\t<link rel="apple-touch-icon" href="/margin-192.png">');

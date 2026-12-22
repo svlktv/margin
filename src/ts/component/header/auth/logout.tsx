@@ -14,7 +14,7 @@ const HeaderAuthLogout = forwardRef<{}, I.HeaderComponent>((props, ref) => {
 		<>
 			<div className="side left" />
 			<div className="side center">
-				<div className="logo" />
+				<div className="logo">{translate('commonTitle')}</div>
 			</div>
 			<div className="side right">
 				<Button 

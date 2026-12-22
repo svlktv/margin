@@ -1,7 +1,7 @@
 {
-	"name": "anytype",
+	"name": "margin",
 	"version": "0.58.0",
-	"description": "Anytype",
+	"description": "Margin team workspace",
 	"main": "electron.js",
 	"scripts": {
 		"precommit": "bunx lint-staged",
@@ -51,6 +51,7 @@
 		"build:web": "vite build --config vite.web.config.ts",
 		"build:pwa": "vite build --config vite.web.config.ts --mode hosted",
 		"build:desktop-ui": "vite build --config vite.web.config.ts --mode desktop",
+		"dist:tauri:win": "bunx @tauri-apps/cli@2.13.0 build --bundles nsis --ci",
 		"prepare:tauri": "node scripts/prepare-tauri.cjs",
 		"test": "vitest run",
 		"test:watch": "vitest",
@@ -59,7 +60,7 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/anyproto/anytype-ts.git"
+		"url": "git+https://github.com/svlktv/margin.git"
 	},
 	"author": {
 		"name": "Any Association",
@@ -67,9 +68,9 @@
 	},
 	"license": "SEE LICENSE IN LICENSE.md",
 	"bugs": {
-		"url": "https://github.com/anyproto/anytype-ts/issues"
+		"url": "https://github.com/svlktv/margin/issues"
 	},
-	"homepage": "https://anytype.io",
+	"homepage": "https://github.com/svlktv/margin",
 	"devDependencies": {
 		"@anthropic-ai/mcpb": "2.1.2",
 		"@biomejs/biome": "^2.4.8",
@@ -215,12 +216,13 @@
 		"beforeBuild": "./electron/hook/beforebuild.js",
 		"afterSign": "./electron/hook/aftersign.js",
 		"afterPack": "./electron/hook/afterpack.js",
-		"appId": "com.anytype.anytype",
+		"appId": "org.svlktv.margin.electron",
 		"compression": "normal",
-		"productName": "Anytype",
+		"productName": "Margin",
+		"publish": null,
 		"protocols": [
 			{
-				"name": "Anytype",
+				"name": "Margin",
 				"role": "Editor",
 				"schemes": [
 					"anytype"
@@ -251,6 +253,7 @@
 			"dist/audio/**/*",
 			"electron/img/*",
 			"electron/img/icons/*",
+			"src/img/logo/margin.png",
 			"electron/js/preload.cjs",
 			"electron/js/storageProbe.cjs",
 			"build",
@@ -281,6 +284,7 @@
 			"electron/env.json",
 			"electron/img/*",
 			"electron/img/icons/*",
+			"src/img/logo/margin.png",
 			"build",
 			"!dist/*",
 			"dist/index.html",
@@ -1027,7 +1031,7 @@
 			"sign": false
 		},
 		"mac": {
-			"icon": "electron/img/icon.icns",
+			"icon": "server/web/public/margin-512.png",
 			"type": "distribution",
 			"hardenedRuntime": true,
 			"gatekeeperAssess": false,
@@ -1044,12 +1048,6 @@
 			"identity": "J3NXTX3T5S",
 			"category": "public.app-category.productivity",
 			"artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
-			"publish": [
-				{
-					"provider": "generic",
-					"url": "https://anytype-release.fra1.digitaloceanspaces.com"
-				}
-			],
 			"signIgnore": [
 				".*\\.pak$",
 				".*\\.png$",
@@ -1065,16 +1063,10 @@
 				"sign": "./electron/hook/sign.js"
 			},
 			"target": "nsis",
-			"icon": "electron/img/icons/256x256.ico",
-			"publish": [
-				{
-					"provider": "generic",
-					"url": "https://anytype-release.fra1.digitaloceanspaces.com"
-				}
-			]
+			"icon": "src-tauri/icons/margin.ico"
 		},
 		"linux": {
-			"icon": "electron/img/icons",
+			"icon": "server/web/public/margin-512.png",
 			"category": "Utility",
 			"executableName": "anytype",
 			"executableArgs": [
@@ -1086,13 +1078,7 @@
 				"rpm",
 				"tar.gz"
 			],
-			"description": "Anytype",
-			"publish": [
-				{
-					"provider": "generic",
-					"url": "https://anytype-release.fra1.digitaloceanspaces.com"
-				}
-			],
+			"description": "Margin team workspace",
 			"desktop": {
 				"entry": {
 					"Categories": "Utility;Office;Calendar;ProjectManagement;",
@@ -1113,12 +1099,6 @@
 				"--rpm-rpmbuild-define",
 				"_build_id_links none"
 			]
-		},
-		"snap": {
-			"publish": {
-				"provider": "generic",
-				"url": "https://anydummyurl.com"
-			}
 		}
 	},
 	"lint-staged": {

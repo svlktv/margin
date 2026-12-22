@@ -2,7 +2,7 @@
   "lockfileVersion": 1,
   "workspaces": {
     "": {
-      "name": "anytype",
+      "name": "margin",
       "dependencies": {
         "@bufbuild/protobuf": "^2.11.0",
         "@dnd-kit/core": "^6.3.1",

@@ -3,6 +3,7 @@ import AppGrantFields from 'Component/form/appGrantFields';
 import * as I from 'Interface';
 import { approvalLabel, approvalName, approvalSource } from 'Lib/linkApproval';
 import { isValidLinkGrant, linkApprovalGrant } from 'Lib/linkApprovalGrant';
+import { productName } from 'Lib/productBrand';
 
 interface Props {
 	payload: I.LinkApprovalPayload;
@@ -43,7 +44,7 @@ const LinkApproval = ({ payload, challenge, isSent, error, t, onDecide }: Props)
 	if (challenge) {
 		return (
 			<div className="linkApproval code">
-				<div className="logo" />
+				<div className="logo">{productName}</div>
 				<div className="title">{t('linkApprovalCodeTitle')}</div>
 				<div className="description">{fill(t('linkApprovalCodeDescription'), label)}</div>
 				<div className="challenge" aria-label={challenge}>
@@ -65,7 +66,7 @@ const LinkApproval = ({ payload, challenge, isSent, error, t, onDecide }: Props)
 				setHighlight(true);
 			};
 		}}>
-			<div className="logo" />
+				<div className="logo">{productName}</div>
 			<div className="heading">
 				<div className="title">{name ? fill(t('linkApprovalRequestTitle'), name) : t('linkApprovalTitleUnknown')}</div>
 				<div className="source" title={source}>{source}</div>

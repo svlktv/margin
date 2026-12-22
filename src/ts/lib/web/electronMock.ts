@@ -4,6 +4,7 @@
  */
 
 import { desktopBuild, hostedWeb, hostedDataPath } from './hosted';
+import { productName } from '../productBrand';
 
 /**
  * Upload a file to the dev server and get a real filesystem path.
@@ -262,7 +263,7 @@ class ElectronMock {
 		});
 
 		handlers.set('setBadge', (args) => {
-			const name = (hostedWeb || desktopBuild) ? 'Margin' : 'Anytype';
+			const name = productName;
 			document.title = args[0] ? `(${args[0]}) ${name}` : name;
 			return true;
 		});

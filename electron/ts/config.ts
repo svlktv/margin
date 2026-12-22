@@ -23,6 +23,7 @@ class ConfigManager {
 	init (callBack?: () => void) {
 		storage.get(CONFIG_NAME, (error: Error | null, data: AppConfig) => {
 			this.config = data || {};
+			this.config.updateDisabled ??= true;
 
 			if (undefined === this.config.showMenuBar) {
 				this.config.showMenuBar = true;

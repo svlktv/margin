@@ -1,4 +1,7 @@
 {
+	"popupAboutTitle": "Margin",
+	"popupAboutDescription": "Рабочее пространство для командных документов, чатов и ежедневных отчётов.",
+	"popupAboutCopyright": "На основе Anytype от Any Association",
 	"marginGraphLoading": "Загружаем граф",
 	"marginGraphEmpty": "Здесь будут связи между объектами.",
 	"marginGraphFiltered": "В текущих настройках графа нет видимых объектов.",

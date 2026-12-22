@@ -776,7 +776,7 @@ const App: FC = () => {
 					{isLoading ? (
 						<div id="root-loader" className="loaderWrapper">
 							<div className="inner">
-								<div className="logo anim from" />
+								<div className="logo anim from">{translate('commonTitle')}</div>
 								<div className="version anim from">{electron.version.app}</div>
 							</div>
 

@@ -1,5 +1,6 @@
 import defaultData from 'json/text.json';
 import marginRu from 'json/marginRu.json';
+import { productCopy } from './productBrand';
 
 type TranslationData = Record<string, string>;
 
@@ -25,5 +26,5 @@ export const translate = (key: string, force?: string): string => {
 	};
 
 	const marginData: TranslationData = lang === 'ru-RU' ? marginRu : {};
-	return marginData[key] || data[key] || (defaultData as TranslationData)[key] || `⚠️${key}⚠️`;
+	return productCopy(key, marginData[key] || data[key] || (defaultData as TranslationData)[key] || `⚠️${key}⚠️`);
 };

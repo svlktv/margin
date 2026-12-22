@@ -109,7 +109,7 @@ class WindowManager {
 
 	createMain (options: CreateMainOptions): AppWindow {
 		const { isChild, initialBounds, initialTabData, restoredTabs } = options;
-		const image = nativeImage.createFromPath(path.join(Util.imagePath(), 'icons', '512x512.png'));
+		const image = nativeImage.createFromPath(fixPathForAsarUnpack(Util.productIconPath()));
 
 		let state: ReturnType<typeof windowStateKeeper> | Record<string, any> = {};
 		let param: Record<string, any> = {
@@ -117,6 +117,7 @@ class WindowManager {
 			minHeight: MIN_HEIGHT,
 			width: DEFAULT_WIDTH,
 			height: DEFAULT_HEIGHT,
+			icon: image,
 		};
 
 		if (is.macos) {
@@ -124,16 +125,11 @@ class WindowManager {
 
 			param.frame = false;
 			param.titleBarStyle = 'hidden';
-			param.icon = path.join(Util.imagePath(), 'icon.icns');
 			param.trafficLightPosition = { x: 12, y: 19 };
 		} else
 		if (is.windows) {
 			param.frame = false;
 			param.titleBarStyle = 'hidden';
-			param.icon = path.join(Util.imagePath(), 'icons', '256x256.ico');
-		} else
-		if (is.linux) {
-			param.icon = image;
 		};
 
 		if (!isChild) {

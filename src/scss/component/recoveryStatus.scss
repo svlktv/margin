@@ -13,7 +13,7 @@
  * The auth header's wordmark, for the loader screens that carry no header (the boot loader and
  * setup): same asset and size, sitting where the header would put it — the middle of its 52px band
  */
-.recoveryLogo { position: fixed; left: 0px; right: 0px; top: 17px; height: 18px; z-index: 21; background: url('~img/logo/header.svg') no-repeat 50% 50%; background-size: 70px 18px; }
+.recoveryLogo { position: fixed; left: 0; right: 0; top: 17px; z-index: 21; text-align: center; font-size: 16px; line-height: 20px; font-weight: 600; }
 
 /*
  * The block covers its screen (the boot loader, or an auth frame sitting at the viewport centre)

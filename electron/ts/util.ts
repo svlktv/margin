@@ -9,6 +9,7 @@ import Constant from '../json/constant.json';
 import { AppWindow, TabView } from './types';
 import { isTrustedUrl } from './lib/trustedUrl';
 import { canonicalAiRoute } from '../../src/ts/lib/aiConnect/deeplink';
+import { productCopy } from '../../src/ts/lib/productBrand';
 
 const protocol = 'anytype';
 
@@ -114,6 +115,10 @@ class Util {
 
 	imagePath (): string {
 		return path.join(this.electronPath(), 'img');
+	};
+
+	productIconPath (): string {
+		return path.join(this.appPath, 'src', 'img', 'logo', 'margin.png');
 	};
 
 	userPath (): string {
@@ -334,7 +339,7 @@ class Util {
 		let data: Record<string, string> = {};
 		try { data = JSON.parse(fs.readFileSync(path.join(langDir, `${lang}.json`), 'utf8')); } catch(e) {};
 
-		return data[key] || defaultData[key] || `\u26a0\ufe0f${key}\u26a0\ufe0f`;
+		return productCopy(key, data[key] || defaultData[key] || `\u26a0\ufe0f${key}\u26a0\ufe0f`);
 	};
 
 	defaultUserDataPath (): string {
@@ -355,7 +360,7 @@ class Util {
 
 		const content = [
 			'[Desktop Entry]',
-			'Name=Anytype',
+			'Name=Margin',
 			'Comment=Project management and knowledge workspace',
 			`Exec="${execPath}" --ozone-platform-hint=auto %u`,
 			'Terminal=false',
@@ -369,7 +374,7 @@ class Util {
 
 		const xwaylandContent = [
 			'[Desktop Entry]',
-			'Name=Anytype (XWayland)',
+			'Name=Margin (XWayland)',
 			'Comment=Project management and knowledge workspace (XWayland mode)',
 			`Exec="${execPath}" --ozone-platform=x11 %u`,
 			'Terminal=false',

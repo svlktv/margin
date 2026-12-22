@@ -39,7 +39,7 @@ const HeaderAuthIndex = forwardRef<{}, Props>((props, ref) => {
 				<Icon name="common/back" className="arrow back" withBackground={true} onClick={onBackHandler} />
 			</div>
 			<div className="side center">
-				<div className="logo" />
+				<div className="logo">{translate('commonTitle')}</div>
 			</div>
 			<div className="side right">
 				<Select

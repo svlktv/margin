@@ -33,12 +33,11 @@ import { aiConnect } from './lib/aiConnect';
 import Util from './util';
 import Cors from '../json/cors.json';
 import { AppWindow } from './types';
+import { productName } from '../../src/ts/lib/productBrand';
 
 const protocol = 'anytype';
 const marginPreview = process.env.MARGIN_PREVIEW === '1';
-if (marginPreview) {
-	app.setName('Margin');
-};
+app.setName(productName);
 const binPath = fixPathForAsarUnpack(path.join(__dirname, 'dist', `anytypeHelper${is.windows ? '.exe' : ''}`));
 const store = getSafeStorage();
 registerChatStatus();

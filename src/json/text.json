@@ -60,7 +60,7 @@
 	"commonDefault": "Default",
 	"commonDefaultType": "Default Object Type",
 	"commonSoon": "Soon",
-	"commonTitle": "anytype",
+	"commonTitle": "Margin",
 	"commonSearch": "Search",
 	"commonSearchPlaceholder": "Search...",
 	"commonFilter": "Filter",
@@ -1973,10 +1973,10 @@
 	"popupSearchShortcutNewWindow": "Open in new window",
 	"popupSearchShortcutSelect": "Select",
 
-	"popupAboutTitle": "Anytype",
-	"popupAboutDescription": "Next generation software that breaks down barriers between applications, gives back privacy and data ownership to users.",
+	"popupAboutTitle": "Margin",
+	"popupAboutDescription": "A workspace for team documents, chats and daily reports.",
 	"popupAboutVersion": "Version: %s",
-	"popupAboutCopyright": "Made by Any — a Swiss association",
+	"popupAboutCopyright": "Based on Anytype by the Any Association",
 
 	"toastUploaded": "Uploaded %s",
 

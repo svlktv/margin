@@ -54,7 +54,7 @@ input, textarea, select { font-family: 'Inter'; }
 	.anim.from { opacity: 0; transform: scale3d(0.7,0.7,1); }
 	.anim.to { opacity: 0; transform: translate3d(0px,-20px,0px); }
 
-	.logo { width: 120px; height: 24px; background: url('~img/logo/black.svg') no-repeat; background-size: 100%; }
+	.logo { font-size: 24px; line-height: 28px; font-weight: 600; }
 	.version { @include text-small; transition-delay: 0.15s; }
 }
 

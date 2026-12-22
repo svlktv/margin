@@ -159,7 +159,7 @@ const RecoveryStatus = forwardRef<{}, Props>(({ className = '', delay = 0, withD
 			animate={{ opacity: 1 }}
 			transition={{ duration: 0.3, ease: [ 0.22, 1, 0.36, 1 ] }}
 		>
-			{withLogo ? <div className="recoveryLogo" /> : ''}
+			{withLogo ? <div className="recoveryLogo">{translate('commonTitle')}</div> : ''}
 
 			<div className="head">
 				<div className="recoveryTitle">{translate('recoveryStatusTitle')}</div>
