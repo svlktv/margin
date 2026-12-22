@@ -4,15 +4,18 @@ import { C, I, J, S, Storage, U, translate } from 'Lib';
 import { isReportSpace, reportSpaceMarker, reportSpaceSetting } from './reportSpace';
 
 type Report = { id: string; spaceId: string; layout: I.ObjectLayout };
+type PastReport = Report & { day: string };
 type RpcReply<T> = T & { error: { code: number } };
 
 const pending = new Map<string, { day: string; operation: Promise<Report> }>();
+const reportSource = 'urn:margin:daily-report:';
 const reportDate = new Intl.DateTimeFormat('sv-SE', {
 	year: 'numeric',
 	month: '2-digit',
 	day: '2-digit',
 	timeZone: 'Europe/Moscow',
 });
+const currentReportDay = () => reportDate.format(new Date());
 
 const request = <T>(send: (receive: (message: RpcReply<T>) => void) => void): Promise<T> =>
 	new Promise((resolve, reject) => {
@@ -80,7 +83,7 @@ const loadOrCreate = async (accountId: string, day: string): Promise<Report> => 
 	verifyAccount(accountId);
 	const spaceId = await getReportSpaceId(accountId);
 	verifyAccount(accountId);
-	const source = `urn:margin:daily-report:${day}`;
+	const source = reportSource + day;
 	const filters: I.Filter[] = [{ relationKey: 'source', condition: I.FilterCondition.Equal, value: source }];
 	const sorts: I.Sort[] = [{ relationKey: 'createdDate', type: I.SortType.Asc }];
 	const { records = [] } = await request<{ records: { id: string; layout: I.ObjectLayout }[] }>(receive =>
@@ -132,10 +135,36 @@ export const openDailyReport = async () => {
 	if (!accountId) {
 		throw new Error(translate('marginDailyReportPersonalSpaceRequired'));
 	};
-	const report = await ensureDailyReport(accountId, reportDate.format());
+	const report = await ensureDailyReport(accountId, currentReportDay());
 	if (S.Auth.account?.id === accountId) {
 		await U.Object.openRoute(report);
 	};
+};
+
+export const getPastDailyReports = async (accountId: string): Promise<PastReport[]> => {
+	verifyAccount(accountId);
+	const storedId = Storage.getAccountKey(reportSpaceSetting, false, accountId);
+	const spaces = U.Space.getList().filter(space => space.targetSpaceId && (
+		space.spaceAccessType === I.SpaceAccessType.Personal || (
+			space.spaceAccessType === I.SpaceAccessType.Private && (isReportSpace(space) || space.targetSpaceId === storedId) &&
+			space.creator === U.Space.getParticipantId(space.targetSpaceId, accountId)
+		)
+	));
+	const today = currentReportDay();
+	const filters = U.Subscription.getBaseFilters({ filters: [
+		{ relationKey: 'source', condition: I.FilterCondition.Like, value: reportSource },
+	] });
+	const batches = await Promise.all(spaces.map(async ({ targetSpaceId: spaceId }) => {
+		const { records = [] } = await request<{ records: { id: string; layout: I.ObjectLayout; source?: string }[] }>(receive =>
+			C.ObjectSearch(spaceId, filters, [], [ 'id', 'layout', 'source' ], '', 0, 0, receive),
+		);
+		return records.flatMap(({ id, layout = I.ObjectLayout.Page, source }) => {
+			const day = source?.startsWith(reportSource) ? source.slice(reportSource.length) : '';
+			return id && /^\d{4}-\d{2}-\d{2}$/.test(day) && day < today ? [{ id, spaceId, layout, day }] : [];
+		});
+	}));
+	verifyAccount(accountId);
+	return batches.flat().sort((a, b) => b.day.localeCompare(a.day));
 };
 
 export const startDailyReportSchedule = (history: History) => {
@@ -147,7 +176,7 @@ export const startDailyReportSchedule = (history: History) => {
 		if (!accountId || !currentSpace?.isLocalOk || !history.location.pathname.startsWith('/main/')) {
 			return;
 		};
-		const day = reportDate.format();
+		const day = currentReportDay();
 		const key = `${accountId}:${day}`;
 		if (running || completed === key) {
 			return;

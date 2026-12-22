@@ -5,13 +5,14 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Button, Icon, Widget, WidgetHome, ObjectName, Label, SpaceName, Sync } from 'Component';
 import { I, C, M, S, U, J, keyboard, analytics, translate, scrollOnMove, Storage, Dataview, sidebar, Action } from 'Lib';
 import WidgetTreeSection from 'Component/widget/tree/section';
-import { openDailyReport } from 'Lib/dailyReport';
+import { getPastDailyReports, openDailyReport } from 'Lib/dailyReport';
 import { hasReportAccess } from 'Lib/reportSpace';
 
 const SidebarPageWidget = forwardRef<{}, I.SidebarPageComponent>((props, ref) => {
 
 	const [ previewId, setPreviewId ] = useState('');
 	const [ openingReport, setOpeningReport ] = useState(false);
+	const [ reportHistoryOpen, setReportHistoryOpen ] = useState(false);
 	const [ currentObjectId, setCurrentObjectId ] = useState('');
 	const [ , setDummy ] = useState(0);
 	const forceUpdate = () => setDummy(v => v + 1);
@@ -81,6 +82,46 @@ const SidebarPageWidget = forwardRef<{}, I.SidebarPageComponent>((props, ref) =>
 			Preview.toastShow({ text: error instanceof Error ? error.message : translate('marginDailyReportError') });
 		} finally {
 			setOpeningReport(false);
+		};
+	};
+
+	const onReportHistory = async (event: React.MouseEvent<HTMLButtonElement>) => {
+		const menuId = 'reportHistory';
+		const accountId = S.Auth.account?.id;
+		if (!accountId || S.Menu.isAnimating(menuId)) return;
+		if (S.Menu.get(menuId)) {
+			S.Menu.close(menuId);
+			return;
+		};
+
+		const element = event.currentTarget;
+		const status = (key: string) => [{ id: 'status', name: translate(key), disabled: true }];
+		let reports: Awaited<ReturnType<typeof getPastDailyReports>> = [];
+		const onSelect = (_event: unknown, item: I.Option) => {
+			const report = reports.find(report => report.id === item.id);
+			if (report && S.Auth.account?.id === accountId) void U.Object.openRoute(report);
+		};
+		setReportHistoryOpen(true);
+		S.Menu.open(menuId, {
+			component: 'select',
+			element,
+			horizontal: I.MenuDirection.Right,
+			offsetY: 4,
+			classNameWrap: 'fromSidebar',
+			onClose: () => setReportHistoryOpen(false),
+			data: { options: status('spaceStatus1'), onSelect },
+		});
+		const menu = S.Menu.get(menuId);
+
+		let options: I.Option[];
+		try {
+			reports = await getPastDailyReports(accountId);
+			options = reports.length ? reports.map(report => ({ id: report.id, name: report.day })) : status('marginReportHistoryEmpty');
+		} catch {
+			options = status('marginReportHistoryError');
+		};
+		if (S.Auth.account?.id === accountId && S.Menu.get(menuId) === menu) {
+			S.Menu.updateData(menuId, { options });
 		};
 	};
 
@@ -876,16 +917,29 @@ const SidebarPageWidget = forwardRef<{}, I.SidebarPageComponent>((props, ref) =>
 							<span className="name">{translate('marginProjectChats')}</span>
 						</button>
 					) : null}
-					<button
-						type="button"
-						className="marginSidebarAction marginDailyReport"
-						disabled={openingReport}
-						aria-busy={openingReport}
-						onClick={onDailyReport}
-					>
-						<Icon name="type/journal" size={16} color="default" />
-						<span className="name">{translate('marginDailyReport')}</span>
-					</button>
+					<div className="marginReportActions">
+						<button
+							type="button"
+							className="marginSidebarAction marginDailyReport"
+							disabled={openingReport}
+							aria-busy={openingReport}
+							onClick={onDailyReport}
+						>
+							<Icon name="type/journal" size={16} color="default" />
+							<span className="name">{translate('marginDailyReport')}</span>
+						</button>
+						<button
+							type="button"
+							className="marginSidebarAction marginReportHistory"
+							aria-label={translate('marginReportHistory')}
+							title={translate('marginReportHistory')}
+							aria-expanded={reportHistoryOpen}
+							aria-controls={reportHistoryOpen ? 'menuReportHistory' : undefined}
+							onClick={onReportHistory}
+						>
+							<Icon name="common/clock" size={16} color="default" />
+						</button>
+					</div>
 				</div>
 
 				{sections.map((section, i) => {

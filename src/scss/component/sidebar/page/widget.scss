@@ -165,3 +165,10 @@
 	&:disabled { color: var(--color-text-secondary); }
 	&:not(:disabled):hover, &[aria-current="page"] { background: var(--color-shape-highlight-medium); }
 }
+.marginReportActions {
+	display: flex;
+	.marginDailyReport { flex: 1; min-width: 0; }
+	.marginReportHistory { flex: 0 0 32px; justify-content: center; padding: 0; }
+	.marginReportHistory[aria-expanded="true"] { background: var(--color-shape-highlight-medium); }
+	.marginSidebarAction:focus-visible { outline: 2px solid var(--color-text-secondary); outline-offset: -2px; }
+}
