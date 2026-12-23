@@ -20,6 +20,7 @@ import DownloadManager, { DownloadRequest } from './download';
 import { aiConnect } from './lib/aiConnect';
 import { aiLinkOf } from '../../src/ts/lib/aiConnect/deeplink';
 import { publisherConnection, publisherKeyValid, requestPublisher, type PublisherCommand } from '../../src/ts/lib/publisherProtocol';
+import { requestDesk, type DeskConnection, type DeskRequest } from '../../src/ts/lib/serviceDeskProtocol';
 import { AppWindow, TabView, TabData, CreateTabOptions, AppConfig, Bounds } from './types';
 
 const KEYTAR_SERVICE = 'Anytype';
@@ -437,6 +438,10 @@ class Api {
 		const value = await keytar.getPassword(PUBLISHER_KEYTAR_SERVICE, accountId);
 		if (!value) return { status: 401 };
 		return requestPublisher(JSON.parse(value), command, net.fetch);
+	};
+
+	async marginDeskRequest (win: AppWindow, connection: DeskConnection, command: DeskRequest) {
+		return requestDesk(connection, command, undefined, net.fetch);
 	};
 
 	updateCheck (win: AppWindow): void {

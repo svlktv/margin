@@ -1,0 +1,69 @@
+export type DeskRole = 'employee' | 'specialist' | 'admin';
+export type DeskStatus = 'waiting_support' | 'in_progress' | 'waiting_response' | 'done' | 'closed';
+export type DeskPriority = 'low' | 'normal' | 'high' | 'critical';
+export type DeskNoticeKind = 'new_ticket' | 'reply' | 'assigned' | 'status_changed';
+
+export interface DeskPerson { id: string; name: string }
+export interface DeskUser extends DeskPerson { role: DeskRole; active: boolean }
+export interface DeskAccess { user: DeskUser; key: string }
+export interface DeskDocument { id: string; spaceId: string }
+export interface DeskReply {
+	author: DeskPerson; body: string; internal: boolean; documents: DeskDocument[]; createdAt: number;
+}
+export interface DeskEvent {
+	actor: DeskPerson; createdAt: number; status?: DeskStatus; assignee?: string; priority?: DeskPriority;
+}
+export interface DeskSummary {
+	id: number; title: string; status: DeskStatus; priority: DeskPriority;
+	author: DeskPerson; assignee: string | null; updatedAt: number;
+}
+export interface DeskTicket extends DeskSummary {
+	revision: number | null; description: string; replies: DeskReply[]; events: DeskEvent[];
+	allowedStatuses: DeskStatus[]; createdAt: number;
+}
+export interface DeskNotice {
+	id: number; ticketId: number; kind: DeskNoticeKind; read: boolean; createdAt: number;
+}
+export interface DeskConnection { origin: string; key: string }
+export interface DeskRequest { path: string; method?: 'GET' | 'POST' | 'PATCH'; body?: unknown }
+export interface DeskResponse<T> { status: number; data?: T; next?: number; unread?: number }
+
+export const deskStatuses: DeskStatus[] = [ 'waiting_support', 'in_progress', 'waiting_response', 'done', 'closed' ];
+export const deskPriorities: DeskPriority[] = [ 'low', 'normal', 'high', 'critical' ];
+export const deskRoles: DeskRole[] = [ 'employee', 'specialist', 'admin' ];
+
+export function deskConnection (address: string, key: string): DeskConnection {
+	const url = new URL(address.trim());
+	const loopback = [ 'localhost', '127.0.0.1', '[::1]' ].includes(url.hostname);
+	if ((!loopback || url.protocol !== 'http:') && url.protocol !== 'https:') throw new Error('address');
+	if (url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error('address');
+	const value = key.trim();
+	if (!/^[\da-f]{64}$/i.test(value)) throw new Error('key');
+	return { origin: url.origin, key: value };
+}
+
+export async function requestDesk<T> (connection: DeskConnection, request: DeskRequest, signal?: AbortSignal, transport = fetch): Promise<DeskResponse<T>> {
+	const verified = deskConnection(connection.origin, connection.key);
+	const [ pathname ] = request.path.split('?');
+	if (!/^\/(?:me|staff|tickets(?:\/\d+(?:\/replies)?)?|users(?:\/[a-f0-9-]+(?:\/access-key)?)?|notifications(?:\/\d+)?)$/.test(pathname)) {
+		throw new Error('path');
+	};
+	if (request.method && ![ 'GET', 'POST', 'PATCH' ].includes(request.method)) throw new Error('method');
+
+	const response = await transport(verified.origin + '/api/service-desk/v1' + request.path, {
+		method: request.method || 'GET',
+		headers: {
+			'X-Margin-Desk-Key': verified.key,
+			...(request.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+		},
+		body: request.body === undefined ? undefined : JSON.stringify(request.body),
+		redirect: 'error',
+		credentials: 'omit',
+		cache: 'no-store',
+		signal,
+	});
+
+	if (!response.ok || response.status === 204) return { status: response.status };
+	const content = await response.json();
+	return { status: response.status, data: content.data, next: content.next, unread: content.unread };
+}

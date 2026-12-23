@@ -1,0 +1,723 @@
+mod model;
+mod store;
+#[cfg(test)]
+mod tests;
+
+use std::{collections::BTreeSet, env, fs, path::PathBuf, sync::Arc};
+
+use axum::{
+    Json, Router,
+    extract::{DefaultBodyLimit, Path, Query, State},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::{get, patch, post},
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use tower_http::{
+    cors::{AllowOrigin, CorsLayer},
+    set_header::SetResponseHeaderLayer,
+};
+use uuid::Uuid;
+
+use model::{
+    Account, Data, Document, Event, NoticeKind, Priority, Reply, Role, Status, Ticket, User, now,
+};
+use store::Store;
+
+const KEY_HEADER: &str = "x-margin-desk-key";
+const MAX_PAGE: usize = 100;
+type App = Arc<Store>;
+type JsonResult = Result<Json<Value>, Fault>;
+
+#[derive(Debug)]
+struct Fault(StatusCode, &'static str);
+
+impl Fault {
+    fn database(error: impl std::fmt::Display) -> Self {
+        eprintln!("Service Desk storage: {error}");
+        Self(StatusCode::INTERNAL_SERVER_ERROR, "storage")
+    }
+
+    fn invalid() -> Self {
+        Self(StatusCode::UNPROCESSABLE_ENTITY, "invalid")
+    }
+    fn missing() -> Self {
+        Self(StatusCode::NOT_FOUND, "not_found")
+    }
+    fn forbidden() -> Self {
+        Self(StatusCode::FORBIDDEN, "forbidden")
+    }
+    fn conflict() -> Self {
+        Self(StatusCode::CONFLICT, "conflict")
+    }
+}
+
+impl IntoResponse for Fault {
+    fn into_response(self) -> Response {
+        (self.0, Json(json!({ "error": { "code": self.1 } }))).into_response()
+    }
+}
+
+fn digest(key: &str) -> Option<String> {
+    (key.len() == 64 && key.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then(|| hex::encode(Sha256::digest(key.as_bytes())))
+}
+
+fn random_key() -> String {
+    format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
+}
+
+fn cleaned(value: String, max: usize) -> Result<String, Fault> {
+    let value = value.trim();
+    if value.is_empty() || value.chars().count() > max {
+        return Err(Fault::invalid());
+    }
+    Ok(value.to_owned())
+}
+
+fn public_user(user: &User) -> Value {
+    json!({ "id": user.id, "name": user.name })
+}
+
+fn principal(data: &Data, key: &str) -> Result<User, Fault> {
+    data.accounts
+        .values()
+        .find(|account| account.user.active && account.digest == key)
+        .map(|account| account.user.clone())
+        .ok_or(Fault(StatusCode::UNAUTHORIZED, "unauthorized"))
+}
+
+async fn run<T: Send + 'static>(
+    store: App,
+    headers: HeaderMap,
+    write: bool,
+    action: impl FnOnce(&mut Data, User) -> Result<T, Fault> + Send + 'static,
+) -> Result<T, Fault> {
+    let key = headers
+        .get(KEY_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(digest)
+        .ok_or(Fault(StatusCode::UNAUTHORIZED, "unauthorized"))?;
+    tokio::task::spawn_blocking(move || {
+        if write {
+            store.write(|data| {
+                let user = principal(data, &key)?;
+                action(data, user)
+            })
+        } else {
+            store.read_owned(|mut data| {
+                let user = principal(&data, &key)?;
+                action(&mut data, user)
+            })
+        }
+    })
+    .await
+    .map_err(Fault::database)?
+}
+
+fn ok(data: Value) -> JsonResult {
+    Ok(Json(json!({ "data": data })))
+}
+
+fn admin(user: &User) -> Result<(), Fault> {
+    if user.role != Role::Admin {
+        return Err(Fault::forbidden());
+    }
+    Ok(())
+}
+
+async fn me(State(store): State<App>, headers: HeaderMap) -> JsonResult {
+    run(store, headers, false, |_, user| ok(json!(user))).await
+}
+
+#[derive(Deserialize)]
+struct TicketQuery {
+    before: Option<u64>,
+    limit: Option<usize>,
+    status: Option<Status>,
+    mine: Option<bool>,
+    done: Option<bool>,
+    q: Option<String>,
+}
+
+async fn tickets(
+    State(store): State<App>,
+    headers: HeaderMap,
+    Query(query): Query<TicketQuery>,
+) -> JsonResult {
+    run(store, headers, false, move |data, user| {
+        let text = query.q.unwrap_or_default().trim().to_lowercase();
+        let limit = query.limit.unwrap_or(35).clamp(1, MAX_PAGE);
+        let before = query.before.unwrap_or(u64::MAX);
+        let mut tickets = data
+            .tickets
+            .range(..before)
+            .rev()
+            .map(|(_, ticket)| ticket)
+            .filter(|ticket| ticket.readable(&user))
+            .filter(|ticket| query.status.is_none_or(|status| ticket.status == status))
+            .filter(|ticket| {
+                !query.mine.unwrap_or_default()
+                    || ticket.assignee.as_deref() == Some(user.id.as_str())
+            })
+            .filter(|ticket| {
+                !query.done.unwrap_or_default()
+                    || matches!(ticket.status, Status::Done | Status::Closed)
+            })
+            .filter(|ticket| {
+                text.is_empty()
+                    || ticket.title.to_lowercase().contains(&text)
+                    || format!("sd-{}", ticket.id).contains(&text)
+                    || (user.role.staff() && ticket.author.name.to_lowercase().contains(&text))
+            })
+            .take(limit + 1)
+            .collect::<Vec<_>>();
+        let more = tickets.len() > limit;
+        if more {
+            tickets.pop();
+        }
+        let cursor = tickets.last().filter(|_| more).map(|ticket| ticket.id);
+        let items = tickets
+            .into_iter()
+            .map(|ticket| ticket.summary(&user))
+            .collect::<Vec<_>>();
+        Ok(Json(json!({ "data": items, "next": cursor })))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewTicket {
+    title: String,
+    description: String,
+    #[serde(default)]
+    priority: Priority,
+}
+
+async fn create_ticket(
+    State(store): State<App>,
+    headers: HeaderMap,
+    Json(input): Json<NewTicket>,
+) -> Result<Response, Fault> {
+    let title = cleaned(input.title, 160)?;
+    let description = cleaned(input.description, 6_000)?;
+    run(store, headers, true, move |data, user| {
+        let id = data.tickets.last_key_value().map_or(1, |(id, _)| id + 1);
+        let created_at = now();
+        let ticket = Ticket {
+            id,
+            revision: 1,
+            title,
+            description,
+            priority: input.priority,
+            status: Status::WaitingSupport,
+            author: user.clone(),
+            assignee: None,
+            created_at,
+            updated_at: created_at,
+            replies: Vec::new(),
+            events: Vec::new(),
+        };
+        let view = ticket.view(&user);
+        data.tickets.insert(id, ticket);
+        data.notify(id, data.team(&user.id), NoticeKind::NewTicket);
+        Ok((
+            StatusCode::CREATED,
+            [(
+                header::LOCATION,
+                format!("/api/service-desk/v1/tickets/{id}"),
+            )],
+            Json(json!({ "data": view })),
+        )
+            .into_response())
+    })
+    .await
+}
+
+fn visible_ticket<'a>(data: &'a Data, id: u64, user: &User) -> Result<&'a Ticket, Fault> {
+    data.tickets
+        .get(&id)
+        .filter(|ticket| ticket.readable(user))
+        .ok_or_else(Fault::missing)
+}
+
+async fn get_ticket(
+    State(store): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<u64>,
+) -> JsonResult {
+    run(store, headers, false, move |data, user| {
+        ok(visible_ticket(data, id, &user)?.view(&user))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TicketChange {
+    revision: Option<u64>,
+    status: Option<Status>,
+    // Omit to keep the assignee, use an empty string to unassign.
+    assignee: Option<String>,
+    priority: Option<Priority>,
+}
+
+async fn patch_ticket(
+    State(store): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<u64>,
+    Json(input): Json<TicketChange>,
+) -> JsonResult {
+    run(store, headers, true, move |data, user| {
+        let ticket = visible_ticket(data, id, &user)?;
+        let staff = user.role.staff();
+        if !staff && (input.assignee.is_some() || input.priority.is_some()) {
+            return Err(Fault::forbidden());
+        }
+        if staff && input.revision != Some(ticket.revision) {
+            return Err(Fault::conflict());
+        }
+        let status = input.status.filter(|status| *status != ticket.status);
+        if status.is_some_and(|status| !ticket.status.transitions(staff).contains(&status)) {
+            return Err(Fault::conflict());
+        }
+        let assignee = input
+            .assignee
+            .map(|id| if id.is_empty() { None } else { Some(id) })
+            .filter(|assignee| assignee != &ticket.assignee);
+        if let Some(Some(id)) = &assignee {
+            if !data
+                .accounts
+                .get(id)
+                .is_some_and(|account| account.user.active && account.user.role.staff())
+            {
+                return Err(Fault::invalid());
+            }
+        }
+        let priority = input
+            .priority
+            .filter(|priority| *priority != ticket.priority);
+        if status.is_none() && assignee.is_none() && priority.is_none() {
+            return ok(ticket.view(&user));
+        }
+        let ticket = data.tickets.get_mut(&id).expect("authorized ticket");
+        let time = now();
+        if let Some(status) = status {
+            ticket.status = status;
+        }
+        if let Some(assignee) = &assignee {
+            ticket.assignee = assignee.clone();
+        }
+        if let Some(priority) = priority {
+            ticket.priority = priority;
+        }
+        ticket.revision += 1;
+        ticket.updated_at = time;
+        ticket.events.push(Event {
+            actor: user.clone(),
+            created_at: time,
+            status,
+            assignee: assignee.clone().map(Option::unwrap_or_default),
+            priority,
+        });
+        let view = ticket.view(&user);
+        let author = ticket.author.id.clone();
+        let current_assignee = ticket.assignee.clone();
+        if status.is_some() {
+            let recipients = [Some(author), current_assignee]
+                .into_iter()
+                .flatten()
+                .filter(|id| id != &user.id)
+                .collect::<BTreeSet<_>>();
+            data.notify(id, recipients, NoticeKind::StatusChanged);
+        }
+        if let Some(Some(assignee)) =
+            assignee.filter(|assignee| assignee.as_deref() != Some(user.id.as_str()))
+        {
+            data.notify(id, [assignee], NoticeKind::Assigned);
+        }
+        ok(view)
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewReply {
+    body: String,
+    #[serde(default)]
+    internal: bool,
+    #[serde(default)]
+    documents: Vec<Document>,
+}
+
+fn document_key(value: &str) -> bool {
+    (1..=200).contains(&value.len())
+        && value
+            .bytes()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'.' | b'-' | b'_'))
+}
+
+async fn reply(
+    State(store): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<u64>,
+    Json(input): Json<NewReply>,
+) -> JsonResult {
+    if input.documents.len() > 10
+        || input
+            .documents
+            .iter()
+            .any(|doc| !document_key(&doc.id) || !document_key(&doc.space_id))
+    {
+        return Err(Fault::invalid());
+    }
+    let body = if input.documents.is_empty() || !input.body.trim().is_empty() {
+        cleaned(input.body, 6_000)?
+    } else {
+        String::new()
+    };
+    run(store, headers, true, move |data, user| {
+        let ticket = visible_ticket(data, id, &user)?;
+        if input.internal && !user.role.staff() {
+            return Err(Fault::forbidden());
+        }
+        if ticket.status == Status::Closed {
+            return Err(Fault::conflict());
+        }
+        let ticket = data.tickets.get_mut(&id).expect("authorized ticket");
+        let time = now();
+        let is_author = ticket.author.id == user.id;
+        if is_author && !input.internal && ticket.status == Status::WaitingResponse {
+            ticket.status = Status::InProgress;
+            ticket.events.push(Event {
+                actor: user.clone(),
+                created_at: time,
+                status: Some(Status::InProgress),
+                assignee: None,
+                priority: None,
+            });
+        }
+        ticket.replies.push(Reply {
+            author: user.clone(),
+            body,
+            internal: input.internal,
+            documents: input.documents,
+            created_at: time,
+        });
+        ticket.revision += 1;
+        ticket.updated_at = time;
+        let view = ticket.view(&user);
+        let author = ticket.author.id.clone();
+        let assignee = ticket.assignee.clone();
+        let mut recipients = BTreeSet::new();
+        if !input.internal && !is_author {
+            recipients.insert(author);
+        }
+        if let Some(assignee) = assignee.filter(|id| id != &user.id) {
+            recipients.insert(assignee);
+        } else if is_author {
+            recipients.extend(data.team(&user.id));
+        }
+        if !input.internal {
+            data.notify(id, recipients, NoticeKind::Reply);
+        }
+        ok(view)
+    })
+    .await
+}
+
+async fn staff(State(store): State<App>, headers: HeaderMap) -> JsonResult {
+    run(store, headers, false, |data, _| {
+        ok(json!(
+            data.accounts
+                .values()
+                .filter(|account| account.user.role.staff() && account.user.active)
+                .map(|account| public_user(&account.user))
+                .collect::<Vec<_>>()
+        ))
+    })
+    .await
+}
+
+async fn users(State(store): State<App>, headers: HeaderMap) -> JsonResult {
+    run(store, headers, false, |data, user| {
+        admin(&user)?;
+        ok(json!(
+            data.accounts
+                .values()
+                .map(|account| &account.user)
+                .collect::<Vec<_>>()
+        ))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewUser {
+    name: String,
+    role: Role,
+}
+
+async fn create_user(
+    State(store): State<App>,
+    headers: HeaderMap,
+    Json(input): Json<NewUser>,
+) -> Result<Response, Fault> {
+    let name = cleaned(input.name, 100)?;
+    run(store, headers, true, move |data, user| {
+        admin(&user)?;
+        let id = Uuid::new_v4().to_string();
+        let account_user = User {
+            id: id.clone(),
+            name,
+            role: input.role,
+            active: true,
+        };
+        let key = random_key();
+        data.accounts.insert(
+            id.clone(),
+            Account {
+                user: account_user.clone(),
+                digest: digest(&key).expect("generated key"),
+            },
+        );
+        Ok((
+            StatusCode::CREATED,
+            [(header::LOCATION, format!("/api/service-desk/v1/users/{id}"))],
+            Json(json!({ "data": { "user": account_user, "key": key } })),
+        )
+            .into_response())
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UserChange {
+    role: Role,
+    active: bool,
+}
+
+async fn patch_user(
+    State(store): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(input): Json<UserChange>,
+) -> JsonResult {
+    run(store, headers, true, move |data, user| {
+        admin(&user)?;
+        let account = data.accounts.get(&id).ok_or_else(Fault::missing)?;
+        if account.user.role == Role::Admin
+            && account.user.active
+            && (input.role != Role::Admin || !input.active)
+            && !data.accounts.values().any(|other| {
+                other.user.id != id && other.user.active && other.user.role == Role::Admin
+            })
+        {
+            return Err(Fault::conflict());
+        }
+        let account = data.accounts.get_mut(&id).expect("known account");
+        account.user.role = input.role;
+        account.user.active = input.active;
+        if !input.active || !input.role.staff() {
+            for ticket in data
+                .tickets
+                .values_mut()
+                .filter(|ticket| ticket.assignee.as_deref() == Some(id.as_str()))
+            {
+                ticket.assignee = None;
+                ticket.revision += 1;
+                ticket.updated_at = now();
+                ticket.events.push(Event {
+                    actor: user.clone(),
+                    created_at: ticket.updated_at,
+                    status: None,
+                    assignee: Some(String::new()),
+                    priority: None,
+                });
+            }
+        }
+        ok(json!(account.user))
+    })
+    .await
+}
+
+async fn rotate_key(
+    State(store): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> JsonResult {
+    run(store, headers, true, move |data, user| {
+        admin(&user)?;
+        let account = data.accounts.get_mut(&id).ok_or_else(Fault::missing)?;
+        let key = random_key();
+        account.digest = digest(&key).expect("generated key");
+        ok(json!({ "user": account.user, "key": key }))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct NoticeQuery {
+    before: Option<u64>,
+}
+
+async fn notifications(
+    State(store): State<App>,
+    headers: HeaderMap,
+    Query(query): Query<NoticeQuery>,
+) -> JsonResult {
+    run(store, headers, false, move |data, user| {
+        let visible = |notice: &&model::Notice| {
+            notice.recipient == user.id
+                && data
+                    .tickets
+                    .get(&notice.ticket_id)
+                    .is_some_and(|ticket| ticket.readable(&user))
+        };
+        let unread = data
+            .notices
+            .iter()
+            .filter(visible)
+            .filter(|notice| !notice.read)
+            .count();
+        let mut items = data
+            .notices
+            .iter()
+            .rev()
+            .filter(visible)
+            .filter(|notice| query.before.is_none_or(|before| notice.id < before))
+            .take(MAX_PAGE + 1)
+            .collect::<Vec<_>>();
+        let next = if items.len() > MAX_PAGE {
+            items.pop();
+            items.last().map(|notice| notice.id)
+        } else {
+            None
+        };
+        Ok(Json(
+            json!({ "data": items, "unread": unread, "next": next }),
+        ))
+    })
+    .await
+}
+
+async fn mark_notice(
+    State(store): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<u64>,
+) -> Result<StatusCode, Fault> {
+    run(store, headers, true, move |data, user| {
+        let notice = data
+            .notices
+            .iter_mut()
+            .find(|notice| {
+                notice.id == id
+                    && notice.recipient == user.id
+                    && data
+                        .tickets
+                        .get(&notice.ticket_id)
+                        .is_some_and(|ticket| ticket.readable(&user))
+            })
+            .ok_or_else(Fault::missing)?;
+        notice.read = true;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+fn router(store: App, origins: Vec<HeaderValue>) -> Router {
+    let api = Router::new()
+        .route("/me", get(me))
+        .route("/tickets", get(tickets).post(create_ticket))
+        .route("/tickets/{id}", get(get_ticket).patch(patch_ticket))
+        .route("/tickets/{id}/replies", post(reply))
+        .route("/staff", get(staff))
+        .route("/users", get(users).post(create_user))
+        .route("/users/{id}", patch(patch_user))
+        .route("/users/{id}/access-key", post(rotate_key))
+        .route("/notifications", get(notifications))
+        .route("/notifications/{id}", patch(mark_notice))
+        .layer(DefaultBodyLimit::max(64 * 1024));
+    Router::new()
+        .nest("/api/service-desk/v1", api)
+        .with_state(store)
+        .layer(
+            CorsLayer::new()
+                .allow_origin(AllowOrigin::list(origins))
+                .allow_methods([Method::GET, Method::POST, Method::PATCH])
+                .allow_headers([
+                    header::CONTENT_TYPE,
+                    axum::http::HeaderName::from_static(KEY_HEADER),
+                ]),
+        )
+        .layer(SetResponseHeaderLayer::overriding(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        ))
+}
+
+fn bootstrap(store: &Store, read_key: impl FnOnce() -> Result<String, Fault>) -> Result<(), Fault> {
+    store.write(|data| {
+        if data.accounts.is_empty() {
+            let key = read_key()?;
+            let digest = digest(key.trim()).ok_or_else(Fault::invalid)?;
+            let id = Uuid::new_v4().to_string();
+            let user = User {
+                id: id.clone(),
+                name: "Service Desk Admin".into(),
+                role: Role::Admin,
+                active: true,
+            };
+            data.accounts.insert(id, Account { user, digest });
+        }
+        Ok(())
+    })
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let path: PathBuf = env::var("MARGIN_DESK_DATABASE")?.into();
+    let store = Arc::new(Store::open(&path)?);
+    bootstrap(&store, || {
+        env::var("MARGIN_DESK_ADMIN_KEY_FILE")
+            .map_err(Fault::database)
+            .and_then(|path| fs::read_to_string(path).map_err(Fault::database))
+    })
+    .map_err(|fault| format!("Service Desk initialization failed: {}", fault.1))?;
+    let origins = env::var("MARGIN_DESK_ORIGINS").unwrap_or_default();
+    let mut parsed = Vec::new();
+    for origin in origins
+        .split(',')
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        if !(origin.starts_with("https://")
+            || origin.starts_with("http://127.0.0.1:")
+            || origin.starts_with("http://localhost:")
+            || origin == "http://tauri.localhost")
+        {
+            return Err("Invalid MARGIN_DESK_ORIGINS entry".into());
+        }
+        parsed.push(HeaderValue::from_str(origin)?);
+    }
+    let listener = tokio::net::TcpListener::bind(
+        env::var("MARGIN_DESK_LISTEN").unwrap_or_else(|_| "127.0.0.1:8790".into()),
+    )
+    .await?;
+    eprintln!(
+        "Margin Service Desk listening on {}",
+        listener.local_addr()?
+    );
+    axum::serve(listener, router(store, parsed))
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await?;
+    Ok(())
+}

@@ -2095,6 +2095,7 @@ class UtilMenu {
 			dataPublish: translate('popupSettingsDataManagementDataPublishTitle'),
 			api: translate('popupSettingsApiTitle'),
 			aiApps: translate('aiAppsTitle'),
+			serviceDesk: translate('marginDeskTitle'),
 			set: types,
 			relation: relations,
 		};

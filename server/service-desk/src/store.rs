@@ -1,0 +1,49 @@
+use std::path::Path;
+
+use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
+
+use crate::{Fault, model::Data};
+
+// Each edit commits the ticket, history and corresponding notifications together.
+const DESK: TableDefinition<&str, &[u8]> = TableDefinition::new("desk_v1");
+
+pub struct Store(Database);
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
+        let db = Database::create(path)?;
+        let tx = db.begin_write()?;
+        tx.open_table(DESK)?;
+        tx.commit()?;
+        Ok(Self(db))
+    }
+
+    pub fn read_owned<T>(&self, action: impl FnOnce(Data) -> Result<T, Fault>) -> Result<T, Fault> {
+        let tx = self.0.begin_read().map_err(Fault::database)?;
+        let table = tx.open_table(DESK).map_err(Fault::database)?;
+        action(load(&table)?)
+    }
+
+    pub fn write<T>(&self, action: impl FnOnce(&mut Data) -> Result<T, Fault>) -> Result<T, Fault> {
+        let tx = self.0.begin_write().map_err(Fault::database)?;
+        let result = {
+            let mut table = tx.open_table(DESK).map_err(Fault::database)?;
+            let mut data = load(&table)?;
+            let result = action(&mut data)?;
+            let serialized = serde_json::to_vec(&data).map_err(Fault::database)?;
+            table
+                .insert("workspace", serialized.as_slice())
+                .map_err(Fault::database)?;
+            result
+        };
+        tx.commit().map_err(Fault::database)?;
+        Ok(result)
+    }
+}
+
+fn load(table: &impl ReadableTable<&'static str, &'static [u8]>) -> Result<Data, Fault> {
+    match table.get("workspace").map_err(Fault::database)? {
+        Some(value) => serde_json::from_slice(value.value()).map_err(Fault::database),
+        None => Ok(Data::default()),
+    }
+}

@@ -8,6 +8,7 @@ import { IconObject, ObjectName, Filter, Label, Icon, Button, EmptySearch, ChatC
 import * as I from 'Interface';
 import Highlight from 'Lib/highlight';
 import Storage from 'Lib/storage';
+import DeskEntry from '../../serviceDesk/entry';
 
 const LIMIT = 20;
 const HEIGHT_ITEM = 45;
@@ -781,6 +782,7 @@ const SidebarPageVault = forwardRef<{}, I.SidebarPageComponent>((props, ref) => 
 				</InfiniteLoader>
 			</div>
 
+			<DeskEntry compact={vaultIsMinimal} />
 			<div className={cnf.join(' ')}>
 				<div className="grad" />
 				<div className="sides">

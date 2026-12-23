@@ -1,0 +1,157 @@
+.sidebarPage.pageVault > .marginDeskEntry {
+	display: flex; flex: 0 0 34px; align-items: center; gap: 8px; position: relative; z-index: 3;
+	margin: 0 8px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent;
+	color: var(--color-text-primary); font-size: 13px; font-weight: 500; text-align: left; container-type: inline-size;
+	&:hover, &[aria-current="page"] { background: var(--color-shape-highlight-medium); }
+	> .icon { width: 18px; height: 18px; }
+	> .deskBadge { margin-left: auto; }
+	> .deskEntryLabel { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+}
+@container (max-width: 90px) {
+	.marginDeskEntry > .deskEntryLabel { display: none; }
+}
+.sidebarPage.pageVault.isMinimal > .marginDeskEntry { justify-content: center; margin-inline: 5px; padding: 0; }
+.sidebarPage.pageVault.isMinimal > .marginDeskEntry > .deskBadge { position: absolute; right: 0; top: 0; }
+
+.marginDesk, .marginDeskSettings, .marginDeskEntry {
+	.deskBadge {
+		font-size: 11px; line-height: 16px; padding: 0 4px; min-width: 16px; text-align: center;
+		border-radius: 4px; background: var(--color-shape-highlight-medium); color: var(--color-text-primary);
+	}
+	:focus-visible { outline: 2px solid var(--color-system-accent-100); outline-offset: 2px; }
+}
+.marginDesk {
+	display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0;
+	background: var(--color-bg-primary); color: var(--color-text-primary);
+	> .marginDeskConnection { margin: 56px auto 0; padding: 0 16px; max-width: 420px; width: 100%; }
+	.deskHeader {
+		display: flex; align-items: center; gap: 8px; padding: 0 16px; height: 52px; flex: none;
+		border-bottom: 1px solid var(--color-shape-secondary); font-weight: 600;
+	}
+	.deskHeaderRight, .deskActions, .deskComposerRow { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+	.deskColumns { position: relative; flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(238px, 30%) minmax(0, 1fr); }
+	&.withFields .deskColumns { grid-template-columns: minmax(238px, 28%) minmax(0, 1fr) 220px; }
+	.deskQueue, .deskReader { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+	.deskQueue, .deskFields { background: var(--color-shape-highlight-light-solid); }
+	.deskQueue { border-right: 1px solid var(--color-shape-secondary); }
+	.deskQueueControls { display: grid; gap: 8px; padding: 14px 12px 10px; }
+	.deskQueueHead, .deskThreadHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+	.deskQueueHead h2 { font-size: 16px; margin: 0; font-weight: 600; }
+	.deskQueueHead .button, .deskHeaderRight .button { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+	.deskTabs { display: flex; align-items: center; gap: 4px; }
+	.deskTabs button, .deskIconButton {
+		background: transparent; color: var(--color-text-secondary); border: 0; border-radius: 5px;
+		&:hover, &[aria-pressed="true"] { background: var(--color-shape-highlight-medium); color: var(--color-text-primary); }
+	}
+	.deskTabs button { padding: 4px 7px; }
+	.deskIconButton { width: 28px; height: 28px; flex: none; display: inline-grid; place-items: center; }
+	.deskBack { display: none; }
+	.deskBack .icon { transform: rotate(180deg); }
+	.deskSearch {
+		display: flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 6px;
+		background: var(--color-bg-primary); color: var(--color-text-secondary); border: 1px solid var(--color-shape-secondary);
+		input { min-width: 0; width: 100%; background: transparent; border: 0; height: 30px; color: var(--color-text-primary); }
+	}
+	.deskList { overflow: auto; flex: 1; padding: 0 8px 8px; }
+	.deskRow {
+		display: grid; text-align: left; width: 100%; min-width: 0; gap: 3px; padding: 9px 7px; color: var(--color-text-primary);
+		background: transparent; border: 0; border-bottom: 1px solid var(--color-shape-secondary);
+		&:hover, &[aria-current="true"] { background: var(--color-shape-highlight-medium); border-radius: 5px; }
+		> strong { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+		&.isUnread strong { font-weight: 650; color: var(--color-system-accent-100); }
+	}
+	.deskRowMeta, .deskByline, .deskReplyMeta {
+		display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+		color: var(--color-text-secondary); font-size: 12px;
+	}
+	.deskRowMeta { justify-content: space-between; gap: 3px 6px; font-size: 11px; }
+	.deskStatus {
+		display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+		&:before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--color-text-secondary); }
+		&.in_progress:before { background: var(--color-system-accent-100); }
+		&.waiting_response:before { background: #ad7525; }
+		&.done:before { background: #538367; }
+	}
+	.deskMore { margin-top: 8px; }
+	.deskReaderBar {
+		min-height: 47px; display: flex; align-items: center; padding: 0 14px; gap: 9px; flex: none;
+		border-bottom: 1px solid var(--color-shape-secondary); font-size: 12px; color: var(--color-text-secondary);
+	}
+	.deskFieldsToggle { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+	.deskReaderScroll { flex: 1; min-height: 0; overflow: auto; }
+	.deskArticle, .deskNewTicket { padding: 23px clamp(16px, 3vw, 40px); max-width: 830px; overflow-wrap: anywhere; }
+	.deskArticle h1, .deskNewTicket h1 { font-size: 30px; font-weight: 650; line-height: 1.16; margin: 0 0 10px; letter-spacing: -.025em; }
+	.deskDescription { margin: 17px 0 23px; }
+	.deskText { white-space: pre-wrap; overflow-wrap: anywhere; }
+	.deskText a { border-bottom: 1px solid var(--color-shape-secondary); color: var(--color-text-primary); }
+	.deskText a:hover { border-color: var(--color-text-primary); }
+	.deskThreadHead { border-top: 1px solid var(--color-shape-secondary); padding-top: 10px; margin-bottom: 10px; }
+	.deskThreadHead h3 { margin: 0; font-size: 14px; font-weight: 600; }
+	.deskAvatar {
+		width: 27px; height: 27px; flex: none; display: grid; place-items: center; border-radius: 50%;
+		background: var(--color-shape-highlight-medium); color: var(--color-text-secondary); font-size: 10px; font-weight: 600;
+	}
+	.deskReply { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; margin-bottom: 8px; }
+	.deskReply.isInternal { background: var(--color-shape-highlight-light-solid); padding: 7px; border-left: 2px solid var(--color-shape-secondary); }
+	.deskReplyMeta strong { color: var(--color-text-primary); font-weight: 600; }
+	.deskActivity { display: grid; gap: 5px; margin: 0 0 14px; color: var(--color-text-secondary); font-size: 12px; }
+	.deskComposer { border-top: 1px solid var(--color-shape-secondary); flex: none; padding: 9px clamp(11px, 3vw, 40px); }
+	.deskComposerInner { max-width: 750px; border: 1px solid var(--color-shape-secondary); border-radius: 7px; padding: 7px; }
+	.deskComposer textarea { display: block; min-height: 32px; width: 100%; padding: 3px 4px; border: 0; background: transparent; color: var(--color-text-primary); resize: vertical; }
+	.deskComposerRow { gap: 6px; margin-top: 5px; }
+	.deskComposerRow label { flex: 1; display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--color-text-secondary); }
+	.deskComposerRow .button { margin-left: auto; }
+	.deskDocument { display: inline-flex; align-items: center; gap: 3px; padding: 2px 3px; vertical-align: middle; max-width: 100%; }
+	.deskDocumentLink {
+		display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px; border: 0; border-radius: 4px;
+		background: var(--color-shape-highlight-light-solid); color: var(--color-text-primary); text-align: left;
+		&:hover:not(:disabled) { background: var(--color-shape-highlight-medium); }
+		> .icon { width: 15px; height: 15px; }
+	}
+	.deskFields { min-width: 0; overflow: auto; border-left: 1px solid var(--color-shape-secondary); }
+	.deskFieldsHead { display: flex; justify-content: space-between; align-items: center; height: 47px; padding: 0 10px; border-bottom: 1px solid var(--color-shape-secondary); }
+	.deskFields dl { margin: 0; padding: 13px 10px 0; }
+	.deskFields dt { font-size: 11px; color: var(--color-text-secondary); }
+	.deskFields dd { margin: 3px 0 12px; }
+	.deskFields select { width: 100%; }
+	.deskFields > .button { margin: 0 10px 14px; }
+	.deskEmpty { padding: 14px; color: var(--color-text-secondary); }
+	.deskEmpty .button { display: block; margin-top: 7px; }
+}
+.marginDesk, .marginDeskSettings {
+	.deskError { color: var(--color-text-destructive); }
+	select, .marginDeskForm input, .marginDeskForm textarea, .deskUserForm input, .deskIssuedKey input {
+		border: 1px solid var(--color-shape-secondary); border-radius: 5px; padding: 5px 7px;
+		background: var(--color-bg-primary); color: var(--color-text-primary);
+	}
+	.marginDeskForm { display: grid; gap: 12px; }
+	.marginDeskForm label { display: grid; gap: 4px; }
+	.marginDeskForm h2, .marginDeskForm p { margin: 0; }
+	.marginDeskForm p { color: var(--color-text-secondary); }
+	.marginDeskConnection > .button { justify-self: start; }
+	.deskConnectionIcon { width: 30px; height: 30px; }
+	button:disabled, select:disabled { opacity: .48; cursor: default; }
+}
+.marginDeskSettings {
+	.deskSession, .deskUserForm, .deskUser, .deskIssuedKey { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+	.deskSession { justify-content: space-between; margin: 16px 0; }
+	.deskUserForm { margin: 8px 0; }
+	.deskUser { min-height: 44px; padding: 7px 0; border-top: 1px solid var(--color-shape-secondary); }
+	.deskUser strong { margin-right: auto; }
+	.deskIssuedKey { padding: 10px; margin: 10px 0; background: var(--color-shape-highlight-light-solid); }
+	.deskIssuedKey p { flex-basis: 100%; margin: 0; }
+	.deskIssuedKey input { min-width: 0; flex: 1; }
+}
+@media (max-width: 1379px) {
+	.marginDesk.withFields .deskColumns { grid-template-columns: minmax(238px, 30%) minmax(0, 1fr); }
+	.marginDesk .deskFields { position: absolute; inset: 0 0 0 auto; width: min(250px, 90%); z-index: 2; box-shadow: -8px 0 24px #0001; }
+}
+@media (max-width: 760px) {
+	.marginDesk .deskHeader { padding-inline: 6px; }
+	.marginDesk .deskHeaderRight { gap: 2px; }
+	.marginDesk .deskColumns, .marginDesk.withFields .deskColumns { grid-template-columns: 1fr; }
+	.marginDesk .deskReader, .marginDesk.withDetail .deskQueue { display: none; }
+	.marginDesk.withDetail .deskReader { display: flex; }
+	.marginDesk .deskBack { display: inline-grid; }
+	.marginDesk .deskArticle h1, .marginDesk .deskNewTicket h1 { font-size: 24px; }
+}

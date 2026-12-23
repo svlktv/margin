@@ -8,6 +8,7 @@ import PagePhrase from './phrase';
 import PageLanguage from './language';
 import PageApi from './api';
 import PageAiApps from './aiApps';
+import PageServiceDesk from './serviceDesk';
 
 import PageDataIndex from './data/index';
 import PageDataPublish from './data/publish';
@@ -52,6 +53,7 @@ const Components: any = {
 	language:			 PageLanguage,
 	api:				 PageApi,
 	aiApps:				 PageAiApps,
+	serviceDesk:		 PageServiceDesk,
 
 	pinIndex:			 PagePinIndex,
 	pinSelect:			 PagePinSelect,
@@ -88,7 +90,7 @@ const Components: any = {
 const SKIP_CONTAINER = [ 'set', 'relation', 'archive', 'spaceDeletionAudit' ];
 
 // Tables that use a wider column when the window has room for it
-const WIDE_CONTAINER = [ 'api' ];
+const WIDE_CONTAINER = [ 'api', 'serviceDesk' ];
 
 const PageMainSettingsIndex = forwardRef<{}, I.PageComponent>((props, ref) => {
 

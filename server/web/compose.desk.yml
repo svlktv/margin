@@ -1,0 +1,28 @@
+services:
+  web:
+    networks: [desk]
+  service-desk:
+    build: ../service-desk
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      MARGIN_DESK_ORIGINS: ${MARGIN_DESK_ORIGINS:-http://tauri.localhost}
+      MARGIN_DESK_ADMIN_KEY_FILE: /config/admin-key
+    volumes:
+      - desk-data:/data
+      - type: bind
+        source: ${MARGIN_DESK_ADMIN_KEY_FILE:?Set the path to the initial Service Desk key}
+        target: /config/admin-key
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [desk]
+
+networks:
+  desk:
+    internal: true
+
+volumes:
+  desk-data: {}

@@ -42,7 +42,7 @@ const SidebarPageSettingsIndex = forwardRef<{}, I.SidebarPageComponent>((props, 
 		} else
 		// Opened on AI apps (the discovery nudge's Connect, a Connect link): its sheet opens on top, so the hint waits
 		// for the next time Settings opens
-		if ((param.id != 'aiApps') && !S.Popup.isOpen('aiConnect')) {
+		if (!['aiApps', 'serviceDesk'].includes(param.id) && !S.Popup.isOpen('aiConnect')) {
 			Onboarding.start('membership', false);
 		};
 	}, []);
@@ -129,6 +129,7 @@ const SidebarPageSettingsIndex = forwardRef<{}, I.SidebarPageComponent>((props, 
 					{ id: 'dataPublish', iconParam: { name: 'settings/sites' } },
 					{ id: 'aiApps', iconParam: { name: 'settings/aiApps' } },
 					{ id: 'api', iconParam: { name: 'settings/api' } },
+					{ id: 'serviceDesk', iconParam: { name: 'type/briefcase' } },
 				],
 			},
 		].map(s => {

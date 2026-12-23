@@ -1,0 +1,229 @@
+use std::{
+    collections::BTreeMap,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    Employee,
+    Specialist,
+    Admin,
+}
+
+impl Role {
+    pub fn staff(self) -> bool {
+        matches!(self, Self::Specialist | Self::Admin)
+    }
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct User {
+    pub id: String,
+    pub name: String,
+    pub role: Role,
+    pub active: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+pub struct Account {
+    pub user: User,
+    pub digest: String,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    WaitingSupport,
+    InProgress,
+    WaitingResponse,
+    Done,
+    Closed,
+}
+
+impl Status {
+    pub fn transitions(self, staff: bool) -> &'static [Self] {
+        use Status::*;
+        match (self, staff) {
+            (WaitingSupport, true) => &[InProgress],
+            (InProgress, true) => &[WaitingResponse, Done, WaitingSupport],
+            (WaitingResponse, true) => &[InProgress],
+            (Done, _) => &[Closed, WaitingSupport],
+            (Closed, true) => &[InProgress, WaitingSupport],
+            _ => &[],
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Priority {
+    Low,
+    #[default]
+    Normal,
+    High,
+    Critical,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Document {
+    pub id: String,
+    pub space_id: String,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reply {
+    pub author: User,
+    pub body: String,
+    pub internal: bool,
+    pub documents: Vec<Document>,
+    pub created_at: u64,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Event {
+    pub actor: User,
+    pub created_at: u64,
+    pub status: Option<Status>,
+    pub assignee: Option<String>,
+    pub priority: Option<Priority>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ticket {
+    pub id: u64,
+    pub revision: u64,
+    pub title: String,
+    pub description: String,
+    pub status: Status,
+    pub priority: Priority,
+    pub author: User,
+    pub assignee: Option<String>,
+    pub created_at: u64,
+    pub updated_at: u64,
+    pub replies: Vec<Reply>,
+    pub events: Vec<Event>,
+}
+
+impl Ticket {
+    pub fn readable(&self, user: &User) -> bool {
+        user.role.staff() || self.author.id == user.id
+    }
+
+    pub fn view(&self, user: &User) -> serde_json::Value {
+        let visible = self
+            .replies
+            .iter()
+            .filter(|reply| user.role.staff() || !reply.internal)
+            .collect::<Vec<_>>();
+        serde_json::json!({
+            "id": self.id, "revision": user.role.staff().then_some(self.revision), "title": self.title,
+            "description": self.description, "status": self.status, "priority": self.priority,
+            "author": self.author, "assignee": self.assignee, "createdAt": self.created_at,
+            "updatedAt": self.visible_updated_at(user), "replies": visible, "events": self.events,
+            "allowedStatuses": self.status.transitions(user.role.staff())
+        })
+    }
+
+    pub fn summary(&self, user: &User) -> serde_json::Value {
+        serde_json::json!({
+            "id": self.id, "title": self.title, "status": self.status, "priority": self.priority,
+            "author": self.author, "assignee": self.assignee,
+            "updatedAt": self.visible_updated_at(user)
+        })
+    }
+
+    fn visible_updated_at(&self, user: &User) -> u64 {
+        if user.role.staff() {
+            self.updated_at
+        } else {
+            self.replies
+                .iter()
+                .filter(|reply| !reply.internal)
+                .map(|reply| reply.created_at)
+                .chain(self.events.iter().map(|event| event.created_at))
+                .max()
+                .unwrap_or(self.created_at)
+        }
+    }
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoticeKind {
+    NewTicket,
+    Reply,
+    Assigned,
+    StatusChanged,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Notice {
+    pub id: u64,
+    pub ticket_id: u64,
+    pub recipient: String,
+    pub kind: NoticeKind,
+    pub read: bool,
+    pub created_at: u64,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+pub struct Data {
+    pub accounts: BTreeMap<String, Account>,
+    pub tickets: BTreeMap<u64, Ticket>,
+    pub notices: Vec<Notice>,
+    pub next_notice: u64,
+}
+
+impl Data {
+    pub fn notify(
+        &mut self,
+        ticket_id: u64,
+        recipients: impl IntoIterator<Item = String>,
+        kind: NoticeKind,
+    ) {
+        let ticket = &self.tickets[&ticket_id];
+        for id in recipients {
+            if self
+                .accounts
+                .get(&id)
+                .is_some_and(|account| account.user.active && ticket.readable(&account.user))
+            {
+                self.next_notice += 1;
+                self.notices.push(Notice {
+                    id: self.next_notice,
+                    ticket_id,
+                    recipient: id,
+                    kind,
+                    read: false,
+                    created_at: now(),
+                });
+            }
+        }
+    }
+
+    pub fn team(&self, except: &str) -> Vec<String> {
+        self.accounts
+            .values()
+            .filter(|account| {
+                account.user.active && account.user.role.staff() && account.user.id != except
+            })
+            .map(|account| account.user.id.clone())
+            .collect()
+    }
+}
+
+pub fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("system clock before epoch")
+        .as_millis() as u64
+}

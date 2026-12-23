@@ -27,6 +27,16 @@
 		file_server
 	}
 
+	@desk path /api/service-desk/v1/*
+	handle @desk {
+		request_body {
+			max_size 65536
+		}
+		reverse_proxy service-desk:8790 {
+			header_up -Authorization
+		}
+	}
+
 	handle {
 		route {
 			basic_auth argon2id "Margin" {
