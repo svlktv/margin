@@ -1,0 +1,724 @@
+diff --git a/core/anytype/bootstrap.go b/core/anytype/bootstrap.go
+index 0429e75..ad549bf 100644
+--- a/core/anytype/bootstrap.go
++++ b/core/anytype/bootstrap.go
+@@ -95,6 +95,7 @@ import (
+ 	"github.com/anyproto/anytype-heart/core/inviteservice"
+ 	"github.com/anyproto/anytype-heart/core/invitestore"
+ 	"github.com/anyproto/anytype-heart/core/kanban"
++	"github.com/anyproto/anytype-heart/core/marginreport"
+ 	"github.com/anyproto/anytype-heart/core/migration"
+ 	"github.com/anyproto/anytype-heart/core/nameservice"
+ 	"github.com/anyproto/anytype-heart/core/notifications"
+@@ -405,8 +406,11 @@ func Bootstrap(a *app.App, components ...app.Component) {
+ 		Register(subscribeclient.New()).
+ 		Register(anysyncinboxclient.New()).
+ 		Register(inboxclient.New()).
+-		Register(inboxservice.New()).
+-		Register(durability.New()) // leave it the last one
++		Register(inboxservice.New())
++	if os.Getenv("MARGIN_BACKGROUND_REPORTS") == "1" {
++		a.Register(&marginreport.Worker{})
++	}
++	a.Register(durability.New()) // leave it the last one
+ }
+ 
+ func MiddlewareVersion() string {
+diff --git a/core/block/editor/smartblock/smartblock.go b/core/block/editor/smartblock/smartblock.go
+index 8dc8a08..a28d59a 100644
+--- a/core/block/editor/smartblock/smartblock.go
++++ b/core/block/editor/smartblock/smartblock.go
+@@ -889,6 +889,11 @@ func (sb *smartBlock) Apply(s *state.State, flags ...ApplyFlag) (err error) {
+ 	// own; this is the one place none of them can bypass.
+ 	s.EnforceLastModifiedVia()
+ 
++	if !notPushChanges {
++		if err = s.PrepareMarginParagraphs(); err != nil {
++			return err
++		}
++	}
+ 	msgs, act, err := state.ApplyState(sb.SpaceID(), s, sb.enableLayouts)
+ 	if err != nil {
+ 		return
+diff --git a/core/block/editor/state/change.go b/core/block/editor/state/change.go
+index 5e261fa..ffdceed 100644
+--- a/core/block/editor/state/change.go
++++ b/core/block/editor/state/change.go
+@@ -218,7 +218,7 @@ func (s *State) ApplyChange(changes ...*pb.ChangeContent) (err error) {
+ 			return
+ 		}
+ 	}
+-	return
++	return s.projectMarginParagraphs(changes)
+ }
+ 
+ func (s *State) AddFileKeys(keys ...*pb.ChangeFileKeys) {
+@@ -249,6 +249,9 @@ func (s *State) ApplyChangeIgnoreErr(changes ...*pb.ChangeContent) {
+ 				log.With("objectID", s.RootId()).Warnf("error while applying change %T: %v; ignore", ch.Value, err)
+ 			}
+ 		}
++		if err := s.projectMarginParagraphs(changes); err != nil {
++			log.With("objectID", s.RootId()).Errorf("project merged paragraphs: %v", err)
++		}
+ 	}
+ 	return
+ }
+@@ -468,6 +471,9 @@ func (s *State) changeBlockMove(move *pb.ChangeBlockMove) error {
+ }
+ 
+ func (s *State) changeStoreKeySet(set *pb.ChangeStoreKeySet) error {
++	if id := marginParagraphID(set); id != "" {
++		return s.mergeMarginRevision(id, set.GetValue().GetStringValue())
++	}
+ 	s.setInStore(set.Path, set.Value)
+ 	return nil
+ }
+diff --git a/core/block/editor/state/margin_text.go b/core/block/editor/state/margin_text.go
+new file mode 100644
+index 0000000..9d52cc0
+--- /dev/null
++++ b/core/block/editor/state/margin_text.go
+@@ -0,0 +1,208 @@
++package state
++
++import (
++	"encoding/base64"
++	"fmt"
++	"reflect"
++	"strconv"
++
++	"github.com/reearth/ygo/crdt"
++	"github.com/svlktv/margin/engine/textsync"
++
++	"github.com/anyproto/anytype-heart/pb"
++	"github.com/anyproto/anytype-heart/pkg/lib/pb/model"
++	"github.com/anyproto/anytype-heart/util/pbtypes"
++)
++
++const marginTextStore = "marginParagraphV1"
++
++var marginTextReplica = func() uint32 {
++	for {
++		if id := uint32(crdt.NewClientID()); id > 1 {
++			return id
++		}
++	}
++}()
++
++func marginContent(block *model.Block) (textsync.Paragraph, bool) {
++	content := block.GetText()
++	if content == nil || content.Style != model.BlockContentText_Paragraph {
++		return textsync.Paragraph{}, false
++	}
++	paragraph := textsync.Paragraph{Text: content.Text}
++	for _, mark := range content.GetMarks().GetMarks() {
++		if mark == nil || mark.Range == nil {
++			continue
++		}
++		paragraph.Marks = append(paragraph.Marks, textsync.Mark{
++			Start: int(mark.Range.From), End: int(mark.Range.To), Kind: strconv.Itoa(int(mark.Type)), Value: mark.Param,
++		})
++	}
++	return paragraph, true
++}
++
++func (s *State) marginRevision(id string) ([]byte, error) {
++	encoded := pbtypes.GetString(pbtypes.GetStruct(s.Store(), marginTextStore), id)
++	return base64.StdEncoding.DecodeString(encoded)
++}
++
++// CaptureMarginParagraph freezes the edit's base before the native text batch
++// waits for its flush timer. The parent can receive remote changes in between.
++func (s *State) CaptureMarginParagraph(id string) error {
++	if s.marginParagraphBases[id] != nil {
++		return nil
++	}
++	block := s.PickOrigin(id)
++	if block == nil {
++		return nil
++	}
++	content, ok := marginContent(block.Model())
++	if !ok {
++		return nil
++	}
++	base, err := s.marginRevision(id)
++	if err != nil {
++		return err
++	}
++	if len(base) == 0 {
++		base, err = textsync.Seed(content)
++	} else {
++		base, err = textsync.Edit(base, marginTextReplica, content)
++	}
++	if err != nil {
++		return err
++	}
++	if s.marginParagraphBases == nil {
++		s.marginParagraphBases = make(map[string][]byte)
++	}
++	s.marginParagraphBases[id] = base
++	return nil
++}
++
++// PrepareMarginParagraphs saves text operations for the local changes in this State.
++func (s *State) PrepareMarginParagraphs() error {
++	return s.prepareMarginParagraphs(marginTextReplica)
++}
++
++func (s *State) prepareMarginParagraphs(replica uint32) error {
++	for id, block := range s.blocks {
++		previous := s.PickOrigin(id)
++		if previous == nil {
++			continue
++		}
++		before, previousIsParagraph := marginContent(previous.Model())
++		after, currentIsParagraph := marginContent(block.Model())
++		if !previousIsParagraph || !currentIsParagraph || reflect.DeepEqual(before, after) {
++			continue
++		}
++		revision, err := s.marginRevision(id)
++		if err != nil {
++			return err
++		}
++		if base := s.marginParagraphBases[id]; len(base) > 0 {
++			local, err := textsync.Edit(base, replica, after)
++			if err != nil {
++				return fmt.Errorf("edit paragraph %s: %w", id, err)
++			}
++			if len(revision) > 0 {
++				local, err = textsync.Merge(revision, local)
++				if err != nil {
++					return fmt.Errorf("merge paragraph %s: %w", id, err)
++				}
++			}
++			if err = setMarginContent(block.Model().GetText(), local); err != nil {
++				return err
++			}
++			s.SetInStore([]string{marginTextStore, id}, pbtypes.String(base64.StdEncoding.EncodeToString(local)))
++			continue
++		}
++		if len(revision) == 0 {
++			revision, err = textsync.Seed(before)
++		} else {
++			// The previous native paragraph may have been modified by a legacy client.
++			// Include that version before encoding the new edit.
++			revision, err = textsync.Edit(revision, replica, before)
++		}
++		if err != nil {
++			return fmt.Errorf("load paragraph %s: %w", id, err)
++		}
++		revision, err = textsync.Edit(revision, replica, after)
++		if err != nil {
++			return fmt.Errorf("edit paragraph %s: %w", id, err)
++		}
++		s.SetInStore([]string{marginTextStore, id}, pbtypes.String(base64.StdEncoding.EncodeToString(revision)))
++	}
++	return nil
++}
++
++func marginParagraphID(set *pb.ChangeStoreKeySet) string {
++	if len(set.GetPath()) == 2 && set.Path[0] == marginTextStore {
++		return set.Path[1]
++	}
++	return ""
++}
++
++func (s *State) mergeMarginRevision(id, encoded string) error {
++	current, err := s.marginRevision(id)
++	if err != nil {
++		return err
++	}
++	incoming, err := base64.StdEncoding.DecodeString(encoded)
++	if err != nil {
++		return err
++	}
++	if len(current) > 0 {
++		incoming, err = textsync.Merge(current, incoming)
++		if err != nil {
++			return err
++		}
++	}
++	s.setInStore([]string{marginTextStore, id}, pbtypes.String(base64.StdEncoding.EncodeToString(incoming)))
++	return nil
++}
++
++func (s *State) projectMarginParagraphs(changes []*pb.ChangeContent) error {
++	for _, change := range changes {
++		id := marginParagraphID(change.GetStoreKeySet())
++		if id == "" {
++			continue
++		}
++		block := s.Get(id)
++		if block == nil {
++			continue
++		}
++		content := block.Model().GetText()
++		if content == nil || content.Style != model.BlockContentText_Paragraph {
++			continue
++		}
++		revision, err := s.marginRevision(id)
++		if err != nil {
++			return err
++		}
++		if err := setMarginContent(content, revision); err != nil {
++			return err
++		}
++	}
++	return nil
++}
++
++func setMarginContent(content *model.BlockContentText, revision []byte) error {
++	paragraph, err := textsync.Read(revision)
++	if err != nil {
++		return err
++	}
++	marks := &model.BlockContentTextMarks{}
++	for _, mark := range paragraph.Marks {
++		kind, err := strconv.ParseInt(mark.Kind, 10, 32)
++		if err != nil {
++			return fmt.Errorf("decode paragraph mark %q: %w", mark.Kind, err)
++		}
++		marks.Marks = append(marks.Marks, &model.BlockContentTextMark{
++			Range: &model.Range{From: int32(mark.Start), To: int32(mark.End)},
++			Type:  model.BlockContentTextMarkType(kind), Param: mark.Value,
++		})
++	}
++	content.Text = paragraph.Text
++	content.Marks = marks
++	return nil
++}
+diff --git a/core/block/editor/state/margin_text_test.go b/core/block/editor/state/margin_text_test.go
+new file mode 100644
+index 0000000..35ea751
+--- /dev/null
++++ b/core/block/editor/state/margin_text_test.go
+@@ -0,0 +1,56 @@
++package state
++
++import (
++	"testing"
++
++	"github.com/stretchr/testify/require"
++
++	"github.com/anyproto/anytype-heart/core/block/simple"
++	"github.com/anyproto/anytype-heart/pb"
++	"github.com/anyproto/anytype-heart/pkg/lib/pb/model"
++)
++
++func TestMarginReplayConverges(t *testing.T) {
++	base := NewDoc("root", nil).(*State)
++	base.Add(simple.New(&model.Block{
++		Id: "root", ChildrenIds: []string{"paragraph"},
++		Content: &model.BlockContentOfSmartblock{Smartblock: &model.BlockContentSmartblock{}},
++	}))
++	base.Add(simple.New(&model.Block{
++		Id: "paragraph",
++		Content: &model.BlockContentOfText{Text: &model.BlockContentText{
++			Text: "Draft outline", Style: model.BlockContentText_Paragraph,
++		}},
++	}))
++	edits := func(replica uint32, value string) []*pb.ChangeContent {
++		doc := base.Copy()
++		change := doc.NewState()
++		change.Get("paragraph").Model().GetText().Text = value
++		require.NoError(t, change.prepareMarginParagraphs(replica))
++		_, _, err := ApplyState("space", change, false)
++		require.NoError(t, err)
++		return doc.GetChanges()
++	}
++	first := edits(101, "Review: Draft outline")
++	second := edits(102, "Draft outline due Friday")
++	for _, orders := range [][][]*pb.ChangeContent{{first, second}, {second, first}, {second, first, second}} {
++		doc := base.Copy()
++		for _, change := range orders {
++			require.NoError(t, doc.ApplyChange(change...))
++		}
++		require.Equal(t, "Review: Draft outline due Friday", doc.Get("paragraph").Model().GetText().Text)
++	}
++
++	t.Run("remote update arrives during the native debounce", func(t *testing.T) {
++		doc := base.Copy()
++		pending := doc.NewState()
++		require.NoError(t, pending.CaptureMarginParagraph("paragraph"))
++		pending.Get("paragraph").Model().GetText().Text = "Review: Draft outline"
++		require.NoError(t, doc.ApplyChange(second...))
++
++		require.NoError(t, pending.prepareMarginParagraphs(101))
++		_, _, err := ApplyState("space", pending, false)
++		require.NoError(t, err)
++		require.Equal(t, "Review: Draft outline due Friday", doc.Get("paragraph").Model().GetText().Text)
++	})
++}
+diff --git a/core/block/editor/state/state.go b/core/block/editor/state/state.go
+index 0a1a04a..fcb6ea6 100644
+--- a/core/block/editor/state/state.go
++++ b/core/block/editor/state/state.go
+@@ -107,10 +107,11 @@ func NewDocWithInternalKey(rootId string, blocks map[string]simple.Block, intern
+ }
+ 
+ type State struct {
+-	ctx    session.Context
+-	parent *State
+-	blocks map[string]simple.Block
+-	rootId string
++	ctx                  session.Context
++	parent               *State
++	blocks               map[string]simple.Block
++	rootId               string
++	marginParagraphBases map[string][]byte
+ 	// uniqueKeyInternal is used together with smartblock type for the ID derivation
+ 	// which will be unique and reproducible within the same space
+ 	uniqueKeyInternal string
+diff --git a/core/block/editor/stext/text.go b/core/block/editor/stext/text.go
+index 4d21515..ffcf140 100644
+--- a/core/block/editor/stext/text.go
++++ b/core/block/editor/stext/text.go
+@@ -354,6 +354,9 @@ func (t *textImpl) SetText(parentCtx session.Context, req pb.RpcBlockTextSetText
+ 		return
+ 	}
+ 	beforeIds := tb.FillSmartIds(nil)
++	if err = s.CaptureMarginParagraph(req.BlockId); err != nil {
++		return err
++	}
+ 	tb.SetText(req.Text, req.Marks)
+ 	afterIds := tb.FillSmartIds(nil)
+ 	t.removeInternalFlags(s)
+diff --git a/core/create.go b/core/create.go
+index 3ecf549..ba28688 100644
+--- a/core/create.go
++++ b/core/create.go
+@@ -4,12 +4,14 @@ import (
+ 	"context"
+ 	"errors"
+ 	"fmt"
++	"strings"
+ 
+ 	"github.com/gogo/protobuf/types"
+ 
+ 	"github.com/anyproto/anytype-heart/core/block"
+ 	"github.com/anyproto/anytype-heart/core/block/object/objectcreator"
+ 	"github.com/anyproto/anytype-heart/core/domain"
++	"github.com/anyproto/anytype-heart/core/marginreport"
+ 	"github.com/anyproto/anytype-heart/pb"
+ 	"github.com/anyproto/anytype-heart/pkg/lib/bundle"
+ )
+@@ -33,6 +35,16 @@ func (mw *Middleware) ObjectCreate(cctx context.Context, req *pb.RpcObjectCreate
+ 		InternalFlags: req.InternalFlags,
+ 		TemplateId:    req.TemplateId,
+ 	}
++	source := createReq.Details.GetString(bundle.RelationKeySource)
++	if day, ok := strings.CutPrefix(source, marginreport.SourcePrefix); ok {
++		if worker, ok := mw.GetApp().Component(marginreport.CName).(*marginreport.Worker); ok && worker.IsDraftSpace(req.SpaceId) {
++			id, details, err := worker.GetOrCreate(cctx, day)
++			if err != nil {
++				return response(pb.RpcObjectCreateResponseError_UNKNOWN_ERROR, "", nil, err)
++			}
++			return response(pb.RpcObjectCreateResponseError_NULL, id, details.ToProto(), nil)
++		}
++	}
+ 	id, newDetails, err := creator.CreateObjectUsingObjectUniqueTypeKey(cctx, req.SpaceId, req.ObjectTypeUniqueKey, createReq)
+ 	if err != nil {
+ 		return response(pb.RpcObjectCreateResponseError_UNKNOWN_ERROR, "", nil, err)
+diff --git a/core/marginreport/worker.go b/core/marginreport/worker.go
+new file mode 100644
+index 0000000..2277811
+--- /dev/null
++++ b/core/marginreport/worker.go
+@@ -0,0 +1,242 @@
++// Package marginreport maintains private daily drafts for an authenticated account.
++package marginreport
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"os"
++	"path/filepath"
++	"strings"
++	"sync"
++	"time"
++
++	"github.com/anyproto/any-sync/app"
++	"github.com/anyproto/anytype-heart/core/block/editor/state"
++	"github.com/anyproto/anytype-heart/core/block/object/objectcreator"
++	"github.com/anyproto/anytype-heart/core/domain"
++	"github.com/anyproto/anytype-heart/core/wallet"
++	"github.com/anyproto/anytype-heart/pkg/lib/bundle"
++	"github.com/anyproto/anytype-heart/pkg/lib/database"
++	"github.com/anyproto/anytype-heart/pkg/lib/localstore/objectstore"
++	"github.com/anyproto/anytype-heart/pkg/lib/logging"
++	"github.com/anyproto/anytype-heart/pkg/lib/pb/model"
++	"github.com/anyproto/anytype-heart/space"
++	"github.com/anyproto/anytype-heart/space/clientspace"
++	"github.com/svlktv/margin/engine/report"
++)
++
++const CName = "marginDailyReports"
++const SourcePrefix = "urn:margin:daily-report:"
++const SpaceMarker = "urn:margin:reports:v1"
++
++var log = logging.Logger(CName)
++
++type Worker struct {
++	spaces  space.Service
++	creator objectcreator.Service
++	store   objectstore.ObjectStore
++	ledger  string
++	title   string
++	author  string
++	mu      sync.Mutex
++	cancel  context.CancelFunc
++	stopped chan struct{}
++}
++
++func (*Worker) Name() string { return CName }
++
++func (w *Worker) Init(a *app.App) error {
++	w.spaces = app.MustComponent[space.Service](a)
++	w.creator = app.MustComponent[objectcreator.Service](a)
++	w.store = app.MustComponent[objectstore.ObjectStore](a)
++	account := a.MustComponent(wallet.CName).(wallet.Wallet)
++	w.author = account.GetAccountPrivkey().GetPublic().Account()
++	w.ledger = filepath.Join(account.RepoPath(), "margin-report-day")
++	w.title = "Daily report · "
++	if strings.HasPrefix(account.FtsPrimaryLang(), "ru") {
++		w.title = "Отчёт за "
++	}
++	return nil
++}
++
++func (w *Worker) Run(ctx context.Context) error {
++	ctx, w.cancel = context.WithCancel(context.WithoutCancel(ctx))
++	w.stopped = make(chan struct{})
++	go func() {
++		defer close(w.stopped)
++		timer := time.NewTicker(time.Minute)
++		defer timer.Stop()
++		for ctx.Err() == nil {
++			attempt, cancel := context.WithTimeout(ctx, 30*time.Second)
++			err := report.Reconcile(attempt, w, time.Now())
++			cancel()
++			if err != nil && ctx.Err() == nil {
++				log.Warnf("daily report reconciliation failed: %v", err)
++			}
++			select {
++			case <-ctx.Done():
++				return
++			case <-timer.C:
++			}
++		}
++	}()
++	return nil
++}
++
++func (w *Worker) Close(ctx context.Context) error {
++	if w.cancel == nil {
++		return nil
++	}
++	w.cancel()
++	select {
++	case <-w.stopped:
++		return nil
++	case <-ctx.Done():
++		return ctx.Err()
++	}
++}
++
++func (w *Worker) LastCompleted(ctx context.Context) (string, error) {
++	value, err := os.ReadFile(w.ledger)
++	if errors.Is(err, os.ErrNotExist) {
++		return "", nil
++	}
++	return string(value), err
++}
++
++func (w *Worker) RecordCompleted(ctx context.Context, day string) error {
++	if err := ctx.Err(); err != nil {
++		return err
++	}
++	file, err := os.CreateTemp(filepath.Dir(w.ledger), ".margin-report-day-*")
++	if err != nil {
++		return err
++	}
++	defer os.Remove(file.Name())
++	_, writeErr := file.WriteString(day)
++	syncErr := file.Sync()
++	closeErr := file.Close()
++	if err := errors.Join(writeErr, syncErr, closeErr); err != nil {
++		return err
++	}
++	return os.Rename(file.Name(), w.ledger)
++}
++
++func (w *Worker) Ensure(ctx context.Context, day string) error {
++	_, _, err := w.GetOrCreate(ctx, day)
++	return err
++}
++
++func (w *Worker) IsDraftSpace(spaceID string) bool {
++	if spaceID == "" {
++		return false
++	}
++	if w.spaces.PersonalSpaceId() == spaceID {
++		return true
++	}
++	view, err := w.store.GetSpaceViewDetails(spaceID)
++	return err == nil && isPrivateReportView(view)
++}
++
++func isPrivateReportView(view *domain.Details) bool {
++	return view != nil && view.GetString(bundle.RelationKeyDescription) == SpaceMarker &&
++		view.GetInt64(bundle.RelationKeySpaceAccessType) == int64(model.SpaceAccessType_Private)
++}
++
++func (w *Worker) draftSpace(ctx context.Context) (clientspace.Space, error) {
++	personal, err := w.spaces.GetPersonalSpace(ctx)
++	if err == nil && personal.IsPersonal() {
++		return personal, nil
++	}
++	if err != nil && !errors.Is(err, space.ErrSpaceNotExists) {
++		return nil, err
++	}
++	records, err := w.store.SpaceIndex(w.spaces.TechSpaceId()).Query(database.Query{
++		Filters: []database.FilterRequest{
++			{
++				RelationKey: bundle.RelationKeyResolvedLayout,
++				Condition:   model.BlockContentDataviewFilter_Equal,
++				Value:       domain.Int64(int64(model.ObjectType_spaceView)),
++			},
++			{
++				RelationKey: bundle.RelationKeyDescription,
++				Condition:   model.BlockContentDataviewFilter_Equal,
++				Value:       domain.String(SpaceMarker),
++			},
++		},
++		Sorts: []database.SortRequest{{
++			RelationKey: bundle.RelationKeyCreatedDate,
++			Type:        model.BlockContentDataviewSort_Asc,
++		}},
++	})
++	if err != nil {
++		return nil, err
++	}
++	for _, record := range records {
++		if !isPrivateReportView(record.Details) {
++			continue
++		}
++		id := record.Details.GetString(bundle.RelationKeyTargetSpaceId)
++		if id == "" {
++			continue
++		}
++		candidate, err := w.spaces.Get(ctx, id)
++		if err != nil {
++			return nil, err
++		}
++		acl := candidate.CommonSpace().Acl()
++		if acl == nil {
++			continue
++		}
++		acl.RLock()
++		accounts := acl.AclState().CurrentAccounts()
++		authorOnly := len(accounts) == 1 && accounts[0].PubKey.Account() == w.author &&
++			accounts[0].Permissions.IsOwner()
++		acl.RUnlock()
++		if authorOnly {
++			return candidate, nil
++		}
++	}
++	return nil, fmt.Errorf("the account's private report channel is not ready")
++}
++
++// GetOrCreate is shared by the scheduled reconciliation and the editor shortcut.
++// The account's Personal space or private report channel is selected by Heart.
++func (w *Worker) GetOrCreate(ctx context.Context, day string) (string, *domain.Details, error) {
++	date, err := time.Parse(time.DateOnly, day)
++	if err != nil || date.Format(time.DateOnly) != day {
++		return "", nil, fmt.Errorf("invalid daily report date")
++	}
++	w.mu.Lock()
++	defer w.mu.Unlock()
++	personal, err := w.draftSpace(ctx)
++	if err != nil {
++		return "", nil, err
++	}
++	source := SourcePrefix + day
++	existing, err := w.store.SpaceIndex(personal.Id()).Query(database.Query{
++		Filters: []database.FilterRequest{{
++			RelationKey: bundle.RelationKeySource,
++			Condition:   model.BlockContentDataviewFilter_Equal,
++			Value:       domain.String(source),
++		}},
++		Sorts: []database.SortRequest{{
++			RelationKey: bundle.RelationKeyCreatedDate,
++			Type:        model.BlockContentDataviewSort_Asc,
++		}},
++		Limit: 1,
++	})
++	if err != nil {
++		return "", nil, err
++	}
++	if len(existing) > 0 {
++		details := existing[0].Details
++		return details.GetString(bundle.RelationKeyId), details, nil
++	}
++	draft := state.NewDoc("", nil).(*state.State)
++	draft.SetUniqueKeyInternal("marginDailyReport" + date.Format("20060102"))
++	draft.SetDetailAndBundledRelation(bundle.RelationKeyName, domain.String(w.title+day))
++	draft.SetDetailAndBundledRelation(bundle.RelationKeySource, domain.String(source))
++	return w.creator.CreateSmartBlockFromStateInSpace(ctx, personal, []domain.TypeKey{bundle.TypeKeyPage}, draft)
++}
+diff --git a/go.mod b/go.mod
+index 280bc5f..e02a6ac 100644
+--- a/go.mod
++++ b/go.mod
+@@ -127,12 +127,14 @@ require (
+ )
+ 
+ require (
++	github.com/reearth/ygo v1.65.0
+ 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.2
+ 	github.com/swaggo/swag/v2 v2.0.0-rc4
+ )
+ 
+ require (
+ 	github.com/pandatix/go-abnf v0.5.5 // indirect
++	github.com/sergi/go-diff v1.4.0 // indirect
+ 	go.opentelemetry.io/otel/log v1.47.0 // indirect
+ )
+ 
+@@ -278,6 +280,7 @@ require (
+ 	github.com/stretchr/objx v0.5.3 // indirect
+ 	github.com/subosito/gotenv v1.6.0 // indirect
+ 	github.com/sv-tools/openapi v0.2.1 // indirect
++	github.com/svlktv/margin/engine v0.0.0
+ 	github.com/tetratelabs/wazero v1.10.1 // indirect
+ 	github.com/tklauser/go-sysconf v0.4.0 // indirect
+ 	github.com/tklauser/numcpus v0.12.0 // indirect
+@@ -339,3 +342,5 @@ replace google.golang.org/genproto/googleapis/rpc => google.golang.org/genproto/
+ replace github.com/btcsuite/btcutil => github.com/btcsuite/btcd/btcutil v1.1.5
+ 
+ replace github.com/dsoprea/go-jpeg-image-structure/v2 => github.com/dchesterton/go-jpeg-image-structure/v2 v2.0.0-20240318203529-c3eea088bd38
++
++replace github.com/svlktv/margin/engine => ../margin-anytype/engine
+diff --git a/go.sum b/go.sum
+index 3475920..1f9548a 100644
+--- a/go.sum
++++ b/go.sum
+@@ -814,6 +814,8 @@ github.com/quic-go/quic-go v0.66.0/go.mod h1:RAro2j2yN9a9EiPACLHT9IB2NXCvGQmmo/a
+ github.com/quic-go/webtransport-go v0.14.0 h1:Tl6ZQNnHyFvlNpa3911c3w87t8ybJXoxw/mDOPzVifY=
+ github.com/quic-go/webtransport-go v0.14.0/go.mod h1:ymHbEkErwj+gxFaNf3WzjYjON3yOjTngolgMMNJ5daE=
+ github.com/rcrowley/go-metrics v0.0.0-20181016184325-3113b8401b8a/go.mod h1:bCqnVzQkZxMG4s8nGwiZ5l3QUCyqpo9Y+/ZMZ9VjZe4=
++github.com/reearth/ygo v1.65.0 h1:VGsw49Iq1o+nqSWQJ6UMBgWCk2R1N5MVravREs08lTI=
++github.com/reearth/ygo v1.65.0/go.mod h1:wBrY8WBT7a9yHu1cJrjFyoF6HLxAi/6cZv+KUG6Niic=
+ github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94icq4NjY3clb7Lk8O1qJ8BdBEF8z0ibU0rE=
+ github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec/go.mod h1:qqbHyh8v60DhA7CoWK5oRCqLrMHRGoxYCSS9EjAz6Eo=
+ github.com/rivo/uniseg v0.1.0/go.mod h1:J6wj4VEh+S6ZtnVlnTBMWIodfgj8LQOQFoIToxlJtxc=
+@@ -853,6 +855,8 @@ github.com/sebdah/goldie/v2 v2.5.3/go.mod h1:oZ9fp0+se1eapSRjfYbsV/0Hqhbuu3bJVvK
+ github.com/sergi/go-diff v1.0.0/go.mod h1:0CfEIISq7TuYL3j771MWULgwwjU+GofnZX9QAmXWZgo=
+ github.com/sergi/go-diff v1.2.0 h1:XU+rvMAioB0UC3q1MFrIQy4Vo5/4VsRDQQXHsEya6xQ=
+ github.com/sergi/go-diff v1.2.0/go.mod h1:STckp+ISIX8hZLjrqAeVduY0gWCT9IjLuqbuNXdaHfM=
++github.com/sergi/go-diff v1.4.0 h1:n/SP9D5ad1fORl+llWyN+D6qoUETXNZARKjyY2/KVCw=
++github.com/sergi/go-diff v1.4.0/go.mod h1:A0bzQcvG0E7Rwjx0REVgAGH58e96+X0MeOfepqsbeW4=
+ github.com/shirou/gopsutil/v4 v4.26.11 h1:o1ZqIGUDTc3L0t245IEnQI3Yso8EVFunN/Kb2DpqTsc=
+ github.com/shirou/gopsutil/v4 v4.26.11/go.mod h1:hBBe7kP+fLoN6mB78ZXDHZ2sYFI25yHyrErDVCvNb2M=
+ github.com/shurcooL/sanitized_anchor_name v1.0.0/go.mod h1:1NzhyTcUVG4SuEtjjoZeVRXNmyL/1OwPU0+IJeTBvfc=
