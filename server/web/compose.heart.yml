@@ -1,0 +1,17 @@
+x-margin-heart: &margin-heart
+  environment:
+    MARGIN_BACKGROUND_REPORTS: "1"
+  volumes:
+    - type: bind
+      source: ${MARGIN_HEART_LINUX_BINARY:?Set the path to the patched Linux Heart executable}
+      target: /usr/local/bin/anytypeHelper
+      read_only: true
+      bind:
+        create_host_path: false
+
+services:
+  member1: *margin-heart
+  member2: *margin-heart
+  member3: *margin-heart
+  member4: *margin-heart
+  member5: *margin-heart
