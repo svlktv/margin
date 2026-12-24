@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { desktopBuild, hostedWeb } from './web/hosted';
+import { desktopBuild, hostedWeb, useDeskAccess } from './web/hosted';
 import { deskConnection, requestDesk, requestTeamDesk, type DeskConnection, type DeskNotice, type DeskRequest, type DeskResponse, type DeskUser } from './serviceDeskProtocol';
 
 type Connection = DeskConnection | { accountId: string };
@@ -118,6 +118,19 @@ export async function disconnectDesk (accountId: string) {
 	restored.add(accountId);
 	publish(accountId);
 	if (!inBrowser()) await Renderer.send('keytarDelete', credentialName(accountId));
+}
+
+export function useDeskPageAccess () {
+	const allowed = useDeskAccess();
+	useEffect(() => {
+		if (allowed) return;
+		// Empty dashboards have no browser route. Drop the inaccessible URL
+		// before opening the last document, which supplies its own URL.
+		window.history.replaceState(null, '', '/');
+		U.Space.openDashboardOrVoid({ replace: true });
+		Preview.toastShow({ text: translate('marginDeskAccessClosed') });
+	}, [ allowed ]);
+	return allowed;
 }
 
 export function useDeskSession (accountId: string) {

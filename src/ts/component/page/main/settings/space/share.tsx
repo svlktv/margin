@@ -10,6 +10,7 @@ export const TeamSpaces = ({ space }: { space?: string }) => {
 	const [ role, setRole ] = useState(I.ParticipantPermissions.Reader);
 	const [ confirm, setConfirm ] = useState(false);
 	const [ name, setName ] = useState('');
+	const [ creating, setCreating ] = useState(false);
 	const [ pending, setPending ] = useState(false);
 	const [ failed, setFailed ] = useState(false);
 	const [ permissions, setPermissions ] = useState<Record<string, I.ParticipantPermissions>>({});
@@ -94,13 +95,18 @@ export const TeamSpaces = ({ space }: { space?: string }) => {
 			event.preventDefault();
 			if (!name.trim()) return;
 			void run(async () => {
-				setData(await createTeamSpace(accountId, name.trim()));
-				setName('');
+				setCreating(true);
+				try {
+					setData(await createTeamSpace(accountId, name.trim()));
+					setName('');
+				} finally {
+					setCreating(false);
+				};
 			});
 		}}>
 			<input required maxLength={64} value={name} disabled={pending} placeholder={translate('marginTeamName')}
 				aria-label={translate('marginTeamName')} onChange={event => setName(event.target.value)} />
-			<button type="submit" className="button black size28" disabled={!name.trim() || pending}>{translate('marginTeamCreate')}</button>
+			<button type="submit" className="button black size28" disabled={!name.trim() || pending}>{translate(creating ? 'marginTeamCreating' : 'marginTeamCreate')}</button>
 		</form> : null}
 		{failed ? <div className="deskError" role="alert">{translate('marginTeamError')}</div> : null}
 	</div>;

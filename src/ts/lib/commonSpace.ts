@@ -34,7 +34,7 @@ function command (accountId: string, send: (callback: (message: any) => void) =>
 	});
 }
 
-async function provision (accountId: string, space?: SpaceInvite, name?: string) {
+async function prepareSpace (accountId: string, space?: SpaceInvite, name?: string) {
 	const key = name ? storageKey(accountId) + ':pending:' + name : storageKey(accountId);
 	let spaceId = space?.spaceId || localStorage.getItem(key);
 	if (!spaceId) {
@@ -47,8 +47,13 @@ async function provision (accountId: string, space?: SpaceInvite, name?: string)
 		const created = await command(accountId, done => C.WorkspaceCreate(details, I.Usecase.DataSpace, done));
 		spaceId = created.objectId;
 		// Resume provisioning this space if sharing or registration is interrupted.
-		localStorage.setItem(key, spaceId);
+		if (spaceId) localStorage.setItem(key, spaceId);
 	};
+	if (!spaceId) throw new Error('space');
+	return { key, spaceId };
+}
+
+async function provision (accountId: string, spaceId: string, path: string, space?: SpaceInvite) {
 	const view = U.Space.getSpaceviewBySpaceId(spaceId);
 	if (!space && !view?.isShared) {
 		await command(accountId, done => C.SpaceMakeShareable(spaceId, done));
@@ -57,14 +62,10 @@ async function provision (accountId: string, space?: SpaceInvite, name?: string)
 	const automatic = (current?.inviteType === I.InviteType.WithoutApprove) && (current.permissions === I.ParticipantPermissions.Reader);
 	const { inviteCid, inviteKey } = automatic ? current : await command(accountId, done =>
 		C.SpaceInviteGenerate(spaceId, I.InviteType.WithoutApprove, I.ParticipantPermissions.Reader, false, done));
-	if ((space?.inviteCid === inviteCid) && (space?.inviteKey === inviteKey)) return;
-	const result = await requestTeamDesk(accountId, { path: name ? '/common-spaces' : endpoint, method: 'POST', body: { spaceId, inviteCid, inviteKey } });
+	if (!inviteCid || !inviteKey) throw new Error('invite');
+	if (space && (space.inviteCid === inviteCid) && (space.inviteKey === inviteKey)) return;
+	const result = await requestTeamDesk(accountId, { path, method: 'POST', body: { spaceId, inviteCid, inviteKey } });
 	if (result.status !== 200) throw new Error('registration');
-	if (name) {
-		localStorage.removeItem(key);
-		const previous = localStorage.getItem(additionalKey(accountId));
-		localStorage.setItem(additionalKey(accountId), [ previous, spaceId ].filter(Boolean).join(','));
-	};
 }
 
 async function join (accountId: string, { spaceId, inviteCid, inviteKey }: SpaceInvite) {
@@ -84,7 +85,10 @@ export async function registry (accountId: string) {
 
 async function reconcile (accountId: string) {
 	const { owner, space, additional = [] } = await registry(accountId);
-	if (owner) await provision(accountId, space);
+	if (owner) {
+		const { spaceId } = await prepareSpace(accountId, space);
+		await provision(accountId, spaceId, endpoint, space);
+	};
 	for (const invite of [ owner ? undefined : space, ...additional ]) {
 		if (invite) await join(accountId, invite).catch(() => {});
 	};
@@ -125,8 +129,27 @@ export async function createTeamSpace (accountId: string, name: string) {
 	const create = async () => {
 		const data = await registry(accountId);
 		if (!data.canPublish || !data.space) throw new Error('owner');
-		await provision(accountId, undefined, name);
-		return registry(accountId);
+		const { key, spaceId } = await prepareSpace(accountId, undefined, name);
+		// A missed initial push can take 20 seconds to sync. Allow two sync
+		// cycles and retry only publication, preserving the ID across reloads.
+		const delays = [ 0, 500, 1500, 3000, ...Array(8).fill(5000) ];
+		for (const delay of delays) {
+			if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+			if (S.Auth.account?.id !== accountId) throw new Error('account');
+			try {
+				const current = await registry(accountId);
+				const published = current.additional?.some(item => item.spaceId === spaceId);
+				if (!published) await provision(accountId, spaceId, '/common-spaces');
+				const updated = published ? current : await registry(accountId);
+				if (updated.additional?.some(item => item.spaceId === spaceId)) {
+					localStorage.removeItem(key);
+					return updated;
+				};
+			} catch {
+				// Recheck the registry before retrying in case the response was lost.
+			};
+		};
+		throw new Error('registration');
 	};
 	return navigator.locks ? navigator.locks.request(storageKey(accountId), create) : create();
 }

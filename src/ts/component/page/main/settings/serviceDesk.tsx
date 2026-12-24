@@ -1,10 +1,10 @@
-import { teamServer, useDeskAccess } from 'Lib/web/hosted';
+import { teamServer } from 'Lib/web/hosted';
 import React, { useEffect, useState } from 'react';
 import { Title } from 'Component';
 import { hostedWeb } from 'Lib/web/hosted';
 import { deskSpaces } from '../../../serviceDesk/documents';
 import DeskConnection from '../../../serviceDesk/connection';
-import { alertsEnabled, setDeskAlerts, callDesk, disconnectDesk, useDeskSession } from 'Lib/serviceDesk';
+import { alertsEnabled, setDeskAlerts, callDesk, disconnectDesk, useDeskPageAccess, useDeskSession } from 'Lib/serviceDesk';
 import { deskRoles, type DeskQueue, type DeskAccess, type DeskRole, type DeskUser } from 'Lib/serviceDeskProtocol';
 
 const Directions = ({ accountId, users }: { accountId: string; users: DeskUser[] }) => {
@@ -212,11 +212,11 @@ const DeskUsers = ({ accountId, currentUser }: { accountId: string; currentUser:
 
 const DeskSettings = () => {
 	const accountId = S.Auth.account?.id || '';
-	const allowed = useDeskAccess();
+	const allowed = useDeskPageAccess();
 	const session = useDeskSession(allowed ? accountId : '');
 	const [ alerts, setAlerts ] = useState(() => alertsEnabled(accountId));
 	const [ blocked, setBlocked ] = useState(false);
-	if (!allowed) return <div className="marginDeskSettings">{translate('marginDeskTeamDenied')}</div>;
+	if (!allowed) return null;
 	return (
 		<div className="marginDeskSettings">
 			<Title text={translate('marginDeskTitle')} />

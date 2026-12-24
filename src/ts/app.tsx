@@ -597,12 +597,21 @@ const App: FC = () => {
 						return;
 					};
 
-					U.Data.createSession(phrase, '', '', (message: any) => {
+					const openSession = () => new Promise<any>(resolve => U.Data.createSession(phrase, '', '', resolve));
+					const resume = async () => {
+						const session = await openSession();
+						// A restarted worker has the account files but no wallet in memory.
+						// Recover only on a cold start, as recovery rotates the signing key.
+						if (!teamServer || !session.error.description?.includes('wallet not initialized')) return session;
+						const recovered = await new Promise<any>(resolve => C.WalletRecover(S.Common.dataPath, phrase, resolve));
+						return recovered.error.code ? recovered : openSession();
+					};
+					const result = teamServer && navigator.locks ? navigator.locks.request('margin-session:' + accountId, resume) : resume();
+					return result.then(message => {
 						if (message.error.code) {
 							recoverProfile();
 							return;
 						};
-
 						onObtainToken(message.token);
 					});
 				}).catch((err: any) => {
