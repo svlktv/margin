@@ -1,0 +1,52 @@
+name: Windows Team installer
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published Margin Team tag
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  launch:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download and verify release binaries
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern '*Tauri-Windows-x64.exe' --pattern 'SHA256SUMS'
+          if ($LASTEXITCODE) { throw 'Cannot download installer' }
+          $installer = Get-Item *Tauri-Windows-x64.exe
+          $digest = (Get-FileHash $installer).Hash.ToLower()
+          if ("$digest  $($installer.Name)" -notin (Get-Content SHA256SUMS)) { throw 'Checksum mismatch' }
+      - name: Install, launch the Tauri setup window and uninstall
+        shell: pwsh
+        run: |
+          $installer = Get-Item *Tauri-Windows-x64.exe
+          $result = Start-Process $installer.FullName -ArgumentList '/S' -PassThru -Wait
+          if ($result.ExitCode) { throw 'Installer failed' }
+          $dir = "$env:LOCALAPPDATA\Programs\Margin Team"
+          $client = Start-Process "$dir\Margin.exe" -PassThru
+          try {
+            for ($i = 0; $i -lt 45; $i++) {
+              Start-Sleep 1
+              $client.Refresh()
+              if ($client.HasExited) { throw 'Application exited during startup' }
+              if ($client.MainWindowTitle -like '*Margin*' -and $client.Responding) { break }
+            }
+            if ($i -eq 45) { throw 'No responsive Margin window' }
+            $client | Format-List MainWindowTitle,WorkingSet64
+            if (!(Get-Process msedgewebview2 -ErrorAction SilentlyContinue)) { throw 'WebView2 unavailable' }
+          } finally {
+            if (!$client.HasExited) { Stop-Process -Id $client.Id -Force }
+          }
+          Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait
+          if (Test-Path "$dir\Margin.exe") { throw 'Uninstall failed' }
