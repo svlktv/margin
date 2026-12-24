@@ -11,7 +11,7 @@
   <a href="https://github.com/svlktv/margin/issues"><img src="docs/margin/issues.svg" alt="Обсуждение"></a>
 </p>
 
-[Скачать Margin Team](https://github.com/svlktv/margin/releases/tag/v0.2.0) · [Установить сервер и подключить сотрудников](server/release/README.md)
+[Скачать Margin для Windows и Margin Server для Linux](https://github.com/svlktv/margin/releases/tag/v0.2.1) · [Установить сервер и подключить сотрудников](server/release/README.md)
 
 ## День в Margin
 

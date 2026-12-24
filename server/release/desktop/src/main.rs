@@ -136,5 +136,5 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("Margin Team");
+        .expect("Margin");
 }

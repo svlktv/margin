@@ -2,6 +2,9 @@
 import base64
 import fcntl
 from getpass import getpass
+from html import escape
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs
 import os
 from pathlib import Path
 import re
@@ -10,7 +13,7 @@ import shutil
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
 SYNC = ROOT / "sync"
 TEAM = ["docker", "compose", "-p", "marginteam"]
 NETWORK = ["docker", "compose", "-p", "marginsync", "-f", "docker-compose.yml", "-f", "private.yml"]
@@ -23,22 +26,21 @@ def save(path, data, mode=0o600):
     temp.replace(path)
 
 
-def initialize():
+def initialize(domain, admin, password, confirm):
     for project in ("marginteam", "marginsync"):
         label = f"label=com.docker.compose.project={project}"
         if subprocess.check_output(["docker", "volume", "ls", "-q", "--filter", label]).strip():
             raise ValueError("На сервере уже есть тома Margin. Используйте исходный каталог установки")
-    domain = input("Домен команды, например margin.example.org: ").strip().lower()
+    domain = domain.strip().lower().removeprefix("https://").rstrip("/")
     if len(domain) > 253 or "." not in domain or not all(
         re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
         for label in domain.split(".")
     ):
         raise ValueError("Введите домен без https:// и пути")
-    admin = input("Логин владельца (строчные латинские буквы, цифры, дефис): ").strip()
+    admin = admin.strip()
     if not re.fullmatch(r"[a-z][a-z0-9-]{0,55}", admin) or admin.endswith("-"):
         raise ValueError("Начните логин с буквы, дефис допустим только внутри логина")
-    password = getpass("Пароль владельца (минимум 12 символов): ")
-    if len(password) < 12 or getpass("Повторите пароль: ") != password:
+    if len(password) < 12 or confirm != password:
         raise ValueError("Проверьте длину и совпадение паролей")
     digest = subprocess.check_output(
         ["docker", "run", "--rm", "-i", "caddy:2.11.9-alpine", "caddy",
@@ -103,10 +105,81 @@ def inventory():
     print(*sorted(required), sep="\n")
 
 
+def wizard():
+    host = "127.0.0.1:17642"
+    path = "/" + secrets.token_urlsafe(32)
+    template = (ROOT / "setup.html").read_text()
+    logo = (ROOT / "dist-web/img/logo/margin.png").read_bytes()
+    template = template.replace("@logo@", base64.b64encode(logo).decode())
+
+    class Setup(BaseHTTPRequestHandler):
+        timeout = 15
+
+        def log_message(self, *args):
+            pass  # The one-time URL is private to the installer terminal.
+
+        def respond(self, html, status=200):
+            self.send_response(status)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "strict-origin")
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; form-action 'self'")
+            self.end_headers()
+            self.wfile.write(html.encode())
+
+        def valid(self):
+            return self.headers.get("Host") == host and self.path == path
+
+        def do_GET(self):
+            if not self.valid():
+                return self.send_error(404)
+            self.respond(template.replace("@error@", "").replace("@domain@", "").replace("@admin@", ""))
+
+        def do_POST(self):
+            if not self.valid() or self.headers.get("Origin") != "http://" + host:
+                return self.send_error(403)
+            length = self.headers.get("Content-Length", "")
+            if not length.isdecimal() or len(length) > 5 or int(length) > 8192:
+                return self.send_error(400)
+            fields = parse_qs(self.rfile.read(int(length)).decode(errors="replace"))
+            domain = fields.get("domain", [""])[0]
+            admin = fields.get("admin", [""])[0]
+            try:
+                initialize(domain, admin, fields.get("password", [""])[0], fields.get("confirm", [""])[0])
+            except ValueError as error:
+                self.respond(template.replace("@error@", escape(str(error))).replace(
+                    "@domain@", escape(domain)).replace("@admin@", escape(admin)), 400)
+                return
+            except (OSError, subprocess.CalledProcessError):
+                self.respond(template.replace("@error@", "Проверьте запуск Docker и доступ к сети.").replace(
+                    "@domain@", escape(domain)).replace("@admin@", escape(admin)), 503)
+                return
+            try:
+                origin = launch(True)
+            except (ValueError, OSError, subprocess.CalledProcessError) as error:
+                print(error, file=sys.stderr)
+                self.server.failed = True
+                self.respond("Настройки сохранены. Проверьте журнал в терминале и повторите ./margin-server", 503)
+                return
+            self.respond(f'<html lang="ru"><title>Margin</title><h1>Команда готова</h1>'
+                         f'<p>После выпуска сертификата войдите как владелец. Заполните профиль, затем '
+                         f'откройте управление командой и скопируйте приглашение.</p>'
+                         f'<a href="{escape(origin)}">Открыть Margin</a></html>')
+
+    with HTTPServer(("127.0.0.1", 17642), Setup) as server:
+        server.failed = False
+        print("На удалённом сервере используйте перенаправление SSH -L 17642:127.0.0.1:17642")
+        print(f"Откройте мастер в браузере — http://{host}{path}", flush=True)
+        while not (ROOT / ".env").exists():
+            server.handle_request()
+        if server.failed:
+            raise ValueError("После устранения ошибки повторите ./margin-server")
+
+
 def main():
     command = sys.argv[1:] or ["install"]
-    if command not in (["install"], ["stop"], ["start"], ["inventory"]):
-        raise ValueError("Используйте install, stop, start или inventory")
+    if command not in (["install"], ["stop"], ["start"], ["inventory"], ["console"]):
+        raise ValueError("Используйте install, console, stop, start или inventory")
     if not (ROOT / "images.tar").exists() or not (ROOT / "dist-web/index.html").exists():
         raise ValueError("Распакуйте серверный архив целиком")
     if any(c in str(ROOT) for c in ",:'\n$"):
@@ -116,16 +189,25 @@ def main():
     lock = (ROOT / ".lock").open("a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     if not (ROOT / ".env").exists():
-        if command != ["install"]:
+        if command == ["install"]:
+            wizard()
+            return
+        if command != ["console"]:
             raise ValueError("Сначала запустите установку")
-        initialize()
+        initialize(input("Домен команды: "), input("Логин владельца: "),
+                   getpass("Пароль владельца (минимум 12 символов): "), getpass("Повторите пароль: "))
+        command = ["install"]
     if command == ["inventory"]:
         inventory()
         return
     if command == ["stop"]:
         stop()
         return
-    if command == ["install"]:
+    launch(command == ["install"])
+
+
+def launch(load_images):
+    if load_images:
         run("docker", "load", "-i", "images.tar")
     if not (SYNC / ".env").exists():
         if (SYNC / "storage").exists():
@@ -142,6 +224,7 @@ def main():
                   if line.startswith("MARGIN_WEB_ORIGIN="))
     print(f"Margin запущен. Адрес команды — {origin}")
     print("После выпуска сертификата войдите первым. Приглашения доступны в настройках команды.")
+    return origin
 
 
 if __name__ == "__main__":

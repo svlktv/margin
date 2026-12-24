@@ -7,7 +7,9 @@ test "$(git -C "$sync" rev-parse HEAD)" = 960805aab318d45854f4cbd735fb28059d8355
 mkdir -m 700 "$out"
 mkdir "$out"/{bin,sync}
 git -C "$sync" archive HEAD .env.example docker-compose.yml docker-generateconfig garage LICENSE.md | tar -x -C "$out/sync"
-cp server/release/{install.py,README.md,compose.yml} LICENSE.* "$out"
+cp server/release/{setup.html,README.md,compose.yml} LICENSE.* "$out"
+pyinstaller --clean --noconfirm --onefile --name margin-server --distpath "$out" --workpath "$out/.build" --specpath "$out/.build" "$PWD/server/release/install.py"
+rm -rf "$out/.build"
 python3 server/release/gateway.py "$out/Caddyfile"
 cp dist/anytypeHelper "$out/bin/server"
 cp -R dist-web "$out/"

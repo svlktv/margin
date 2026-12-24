@@ -1,7 +1,7 @@
 {
-  "productName": "Margin Team",
+  "productName": "Margin",
   "identifier": "org.svlktv.margin.team",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "build": { "frontendDist": "ui" },
   "app": {
     "withGlobalTauri": true,
