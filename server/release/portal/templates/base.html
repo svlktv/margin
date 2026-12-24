@@ -31,6 +31,8 @@ button.primary { background:var(--ink); color:var(--paper); border-color:transpa
 .full { width:100%; padding:11px 12px; margin:6px 0 18px }
 .row { padding:12px 0; border-bottom:1px solid var(--edge); overflow-wrap:anywhere }
 .row > div { min-width:0; flex:1 }
+.row.member > div { flex-basis:160px }
+@media(max-width:720px) { .row.member { display:grid; grid-template-columns:1fr } }
 .row small { display:block; margin:0 }
 .error { color:var(--error) }
 .copy { display:flex; gap:8px; margin:12px 0 }

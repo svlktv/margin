@@ -33,3 +33,13 @@ export async function teamProfile (id?: string, phrase?: string) {
 	};
 	return data;
 }
+
+export async function uploadHostedFile (file: File): Promise<string> {
+	const response = await fetch('/api/web-upload', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/octet-stream', 'X-Margin-Filename': encodeURIComponent(file.name) },
+		body: file,
+	});
+	if (!response.ok) throw new Error(`Upload failed: ${response.status}`);
+	return (await response.json()).path;
+}

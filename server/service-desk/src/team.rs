@@ -332,6 +332,7 @@ fn published_by(data: &Data, id: &str, owner: &Option<String>) -> Option<String>
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Unpublish {
+    new_owner_profile: Option<String>,
     space_id: String,
     invite_cid: String,
 }
@@ -347,7 +348,9 @@ pub(super) async fn unpublish(
     tokio::task::spawn_blocking(move || {
         store.write(|data| {
             let id = &input.space_id;
-            if published_by(data, id, &store.team_admin).as_ref() != Some(&login) {
+            if store.team_admin.as_ref() != Some(&login)
+                && published_by(data, id, &store.team_admin).as_ref() != Some(&login)
+            {
                 return Err(Fault::forbidden());
             }
             if data
@@ -356,6 +359,18 @@ pub(super) async fn unpublish(
                 .is_none_or(|item| item.invite_cid != input.invite_cid)
             {
                 return Err(Fault::conflict());
+            }
+            if let Some(profile) = &input.new_owner_profile {
+                let successor = data
+                    .accounts
+                    .values()
+                    .find(|account| {
+                        account.profile.as_ref() == Some(profile) && account.user.active
+                    })
+                    .and_then(|account| account.login.clone())
+                    .ok_or_else(Fault::invalid)?;
+                data.space_publishers.insert(id.clone(), successor);
+                return ok(json!(true));
             }
             data.additional_spaces.remove(id);
             data.space_publishers.remove(id);
@@ -419,11 +434,12 @@ pub(super) async fn register_space(
     tokio::task::spawn_blocking(move || {
         store.write(|data| {
             if uri.path().ends_with("/common-spaces") {
-                if !publisher(data, &login, &profile, &store.team_admin)
-                    || (data.additional_spaces.contains_key(&input.space_id)
-                        && published_by(data, &input.space_id, &store.team_admin).as_ref()
-                            != Some(&login))
-                {
+                let allowed = if data.additional_spaces.contains_key(&input.space_id) {
+                    published_by(data, &input.space_id, &store.team_admin).as_ref() == Some(&login)
+                } else {
+                    publisher(data, &login, &profile, &store.team_admin)
+                };
+                if !allowed {
                     return Err(Fault::forbidden());
                 }
                 if data

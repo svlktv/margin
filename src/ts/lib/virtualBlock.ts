@@ -1,3 +1,4 @@
+import { trackText } from 'Lib/textDraft';
 import { observable, action, makeObservable, runInAction } from 'mobx';
 import { flushSync } from 'react-dom';
 import { getRange } from 'selection-ranges';
@@ -261,7 +262,9 @@ class VirtualBlock {
 		this.sentMarks = marks;
 		this.domAtSend = this.readDom(this.id);
 
+		const finish = trackText(rootId, this.id, text);
 		C.BlockCreate(rootId, '', I.BlockPosition.Bottom, param, (message: any) => {
+			finish?.(message);
 			// The placeholder was re-activated or closed while the request was in
 			// flight — the block still lands in the document; persist any text that
 			// was typed after the request was sent, then stand down
@@ -326,7 +329,7 @@ class VirtualBlock {
 			this.sentText = latest.text;
 			this.sentMarks = latest.marks;
 
-			U.Data.blockSetText(rootId, realId, latest.text, latest.marks, true);
+			U.Data.blockSetText(rootId, realId, latest.text, latest.marks, true, trackText(rootId, this.id, latest.text));
 		};
 
 		const hadFocus = [ this.id, realId ].includes(focus.state.focused);
@@ -486,7 +489,9 @@ class VirtualBlock {
 			},
 		};
 
+		const finish = trackText(fork.rootId, oldId, fork.sentText);
 		C.BlockReplace(fork.rootId, oldId, param, (message: any) => {
+			if (!message.error.code) finish?.(message);
 			if (this.forks.get(oldId) !== fork) {
 				return;
 			};
@@ -526,7 +531,8 @@ class VirtualBlock {
 			fork.sentText = latest.text;
 			fork.sentMarks = latest.marks;
 
-			U.Data.blockSetText(fork.rootId, fork.newId, latest.text, latest.marks, true);
+			U.Data.blockSetText(fork.rootId, fork.newId, latest.text, latest.marks, true,
+				trackText(fork.rootId, oldId, latest.text));
 		};
 
 		const hadFocus = focus.state.focused == oldId;

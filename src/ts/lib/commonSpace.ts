@@ -106,18 +106,33 @@ export async function publishExisting (accountId: string, spaceId: string, permi
 		path: '/common-spaces', method: 'POST', body: { spaceId, inviteCid, inviteKey },
 	});
 	if (result.status !== 200) {
+		const latest = await registry(accountId);
+		if (latest.additional?.some(item => (item.spaceId === spaceId) && (item.inviteCid === inviteCid))) return latest;
 		await command(accountId, done => C.SpaceInviteRevoke(spaceId, done));
 		throw new Error('registration');
 	};
 	return registry(accountId);
 }
 
+export async function transferPublication (accountId: string, spaceId: string, newOwnerProfile: string) {
+	if (!isCommonSpace(spaceId)) return;
+	const data = await registry(accountId);
+	const invite = data.additional?.find(item => item.spaceId === spaceId);
+	if (!invite) return;
+	const result = await requestTeamDesk(accountId, {
+		path: '/common-spaces', method: 'PATCH', body: { spaceId, inviteCid: invite.inviteCid, newOwnerProfile },
+	});
+	if (result.status !== 200) throw new Error('transfer');
+}
+
 export async function unpublish (accountId: string, spaceId: string) {
 	const data = await registry(accountId);
 	const invite = data.additional?.find(item => item.spaceId === spaceId);
-	if (!invite || !data.managed?.includes(spaceId)) throw new Error('owner');
-	const current = await command(accountId, done => C.SpaceInviteGetCurrent(spaceId, done));
-	if (current.inviteCid === invite.inviteCid) await command(accountId, done => C.SpaceInviteRevoke(spaceId, done));
+	if (!invite || (!data.owner && !data.managed?.includes(spaceId))) throw new Error('owner');
+	if (U.Space.isMyOwner(spaceId)) {
+		const current = await command(accountId, done => C.SpaceInviteGetCurrent(spaceId, done)).catch(() => null);
+		if (current && (!current.inviteCid || (current.inviteCid === invite.inviteCid))) await command(accountId, done => C.SpaceInviteRevoke(spaceId, done, true));
+	};
 	const result = await requestTeamDesk(accountId, {
 		path: '/common-spaces', method: 'PATCH', body: { spaceId, inviteCid: invite.inviteCid },
 	});
@@ -155,8 +170,30 @@ export async function createTeamSpace (accountId: string, name: string) {
 }
 
 export async function teamPermission (accountId: string, spaceId: string, value?: I.ParticipantPermissions) {
-	if (value !== undefined) await command(accountId, done => C.SpaceInviteChange(spaceId, value, done));
-	const invite = await command(accountId, done => C.SpaceInviteGetCurrent(spaceId, done));
+	const current = () => command(accountId, done => C.SpaceInviteGetCurrent(spaceId, done));
+	let invite = await current();
+	if (value === undefined) return invite.permissions as I.ParticipantPermissions;
+
+	const data = await registry(accountId);
+	const shared = data.additional?.find(item => item.spaceId === spaceId);
+	if (!shared || !data.managed?.includes(spaceId) || !U.Space.isMyOwner(spaceId)) throw new Error('owner');
+
+	// A private invite belongs to the former owner's vault. Replace it after transfer.
+	if (!invite.inviteCid) {
+		invite = await command(accountId, done =>
+			C.SpaceInviteGenerate(spaceId, I.InviteType.WithoutApprove, value, false, done, true));
+	};
+	if (invite.permissions !== value) {
+		await command(accountId, done => C.SpaceInviteChange(spaceId, value, done));
+		invite = await current();
+	};
+	if (invite.inviteCid !== shared.inviteCid) {
+		const { inviteCid, inviteKey } = invite;
+		const result = await requestTeamDesk(accountId, {
+			path: '/common-spaces', method: 'POST', body: { spaceId, inviteCid, inviteKey },
+		});
+		if (result.status !== 200) throw new Error('registration');
+	};
 	return invite.permissions as I.ParticipantPermissions;
 }
 

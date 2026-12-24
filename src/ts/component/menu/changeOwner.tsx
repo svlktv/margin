@@ -1,3 +1,4 @@
+import { transferPublication } from 'Lib/commonSpace';
 import React, { forwardRef, useRef, useImperativeHandle, useEffect, useState } from 'react';
 
 import { AutoSizer, CellMeasurer, InfiniteLoader, List, CellMeasurerCache } from 'react-virtualized';
@@ -148,10 +149,18 @@ const MenuChangeOwner = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 								},
 							});
 
-							C.SpaceChangeOwnership(space, item.identity, (message: any) => {
+							const accountId = S.Auth.account.id;
+							C.SpaceChangeOwnership(space, item.identity, async (message: any) => {
 								S.Popup.close('confirm');
 
 								if (message.error.code) {
+									Preview.toastShow({ text: translate('marginTransferFailed') });
+									return;
+								};
+								try {
+									await transferPublication(accountId, space, item.identity);
+								} catch {
+									Preview.toastShow({ text: translate('marginTransferPartial') });
 									return;
 								};
 

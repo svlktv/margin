@@ -1873,8 +1873,8 @@ const blockReportSpaceSharing = (spaceId: string, callBack?: (message: any) => v
 	return true;
 };
 
-export const SpaceInviteGenerate = (spaceId: string, inviteType?: I.InviteType, permissions?: I.ParticipantPermissions, shareWithinSpace?: boolean, callBack?: (message: any) => void) => {
-	if (isCommonSpace(spaceId) && ((inviteType !== I.InviteType.WithoutApprove) || (permissions !== I.ParticipantPermissions.Reader))) {
+export const SpaceInviteGenerate = (spaceId: string, inviteType?: I.InviteType, permissions?: I.ParticipantPermissions, shareWithinSpace?: boolean, callBack?: (message: any) => void, teamManaged = false) => {
+	if (!teamManaged && isCommonSpace(spaceId) && ((inviteType !== I.InviteType.WithoutApprove) || (permissions !== I.ParticipantPermissions.Reader))) {
 		callBack?.({ error: { code: 1, description: translate('marginCommonSpaceHint') } });
 		return;
 	};
@@ -1907,8 +1907,8 @@ export const SpaceInviteView = (cid: string, key: string, callBack?: (message: a
 	}, callBack);
 };
 
-export const SpaceInviteRevoke = (spaceId: string, callBack?: (message: any) => void) => {
-	if (isCommonSpace(spaceId)) {
+export const SpaceInviteRevoke = (spaceId: string, callBack?: (message: any) => void, teamManaged = false) => {
+	if (!teamManaged && isCommonSpace(spaceId)) {
 		callBack?.({ error: { code: 1, description: translate('marginCommonSpaceHint') } });
 		return;
 	};

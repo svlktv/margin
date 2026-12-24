@@ -765,7 +765,13 @@ async fn common_space_is_shared_before_desk_onboarding_and_survives_restart() {
         200,
     )
     .await;
-    member(&app, "member2", "PATCH", path, remove, 200).await;
+    let transfer =
+        json!({"spaceId":"support","inviteCid":"another","newOwnerProfile":"profile-member1"});
+    member(&app, "member125", "PATCH", path, transfer.clone(), 403).await;
+    member(&app, "member2", "PATCH", path, transfer, 200).await;
+    member(&app, "member2", "PATCH", path, remove.clone(), 403).await;
+    member(&app, "member1", "POST", path, extra.clone(), 200).await;
+    member(&app, "member1", "PATCH", path, remove, 200).await;
     member(&app, "member2", "POST", path, extra, 403).await;
     member(&app, "member2", "GET", "/team-directory", Value::Null, 403).await;
     let directory = member(&app, "member1", "GET", "/team-directory", Value::Null, 200).await;

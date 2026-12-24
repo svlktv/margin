@@ -249,7 +249,7 @@ describe('virtualBlock', () => {
 
 		completeCreate('real1');
 
-		expect(g.U.Data.blockSetText).toHaveBeenCalledWith(ROOT_ID, 'real1', 'he', [], true);
+		expect(g.U.Data.blockSetText).toHaveBeenCalledWith(ROOT_ID, 'real1', 'he', [], true, undefined);
 		expect(cb1).toHaveBeenCalledWith(expect.objectContaining({ blockId: 'real1' }));
 		expect(cb2).toHaveBeenCalledWith(expect.objectContaining({ blockId: 'real1' }));
 	});
@@ -406,7 +406,7 @@ describe('virtualBlock: empty-block identity fork (BlockReplace)', () => {
 		completeReplace('f-new2');
 
 		expect(replaceCalls.length).toBe(1);
-		expect(g.U.Data.blockSetText).toHaveBeenCalledWith(ROOT_ID, 'f-new2', 'he', [], true);
+		expect(g.U.Data.blockSetText).toHaveBeenCalledWith(ROOT_ID, 'f-new2', 'he', [], true, undefined);
 		expect(cb1).toHaveBeenCalledWith(expect.objectContaining({ blockId: 'f-new2' }));
 		expect(cb2).toHaveBeenCalledWith(expect.objectContaining({ blockId: 'f-new2' }));
 	});
@@ -480,7 +480,7 @@ describe('virtualBlock: empty-block identity fork (BlockReplace)', () => {
 		node.innerHTML = 'hello';
 		completeReplace('f-new8');
 
-		expect(g.U.Data.blockSetText).toHaveBeenCalledWith(ROOT_ID, 'f-new8', 'hello', [], true);
+		expect(g.U.Data.blockSetText).toHaveBeenCalledWith(ROOT_ID, 'f-new8', 'hello', [], true, undefined);
 	});
 
 	it('a fork emptied while held sends nothing', () => {

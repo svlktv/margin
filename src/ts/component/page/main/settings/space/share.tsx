@@ -23,7 +23,7 @@ export const TeamSpaces = ({ space }: { space?: string }) => {
 
 	useEffect(() => {
 		let active = true;
-		data?.managed?.filter(id => !space || (id === space)).forEach(id => {
+		data?.managed?.filter(id => U.Space.isMyOwner(id) && (!space || (id === space))).forEach(id => {
 			teamPermission(accountId, id).then(value => {
 				if (active) setPermissions(previous => ({ ...previous, [id]: value }));
 			}).catch(() => { if (active) setFailed(true); });
@@ -46,9 +46,10 @@ export const TeamSpaces = ({ space }: { space?: string }) => {
 
 	if (!data?.space) return failed ? <div role="alert">{translate('marginTeamError')}</div> : null;
 	const ids = [ data.space.spaceId, ...(data.additional || []).map(item => item.spaceId) ];
-	const managed = data.managed || [];
+	const managed = (data.managed || []).filter(id => U.Space.isMyOwner(id));
 	const shared = ids.includes(space);
-	const canChange = space && (shared ? managed.includes(space) : (data.canPublish && U.Space.isMyOwner(space)));
+	const canRemove = data.owner && shared && (space !== data.space.spaceId);
+	const canChange = space && (shared ? (canRemove || managed.includes(space)) : (data.canPublish && U.Space.isMyOwner(space)));
 	if (space && !shared && !canChange) return null;
 
 	return <div className="marginDeskSettings teamSpaces">
@@ -58,7 +59,7 @@ export const TeamSpaces = ({ space }: { space?: string }) => {
 				onClick={() => setConfirm(!confirm)}>{translate(confirm ? 'commonCancel' : shared ? 'marginTeamStop' : 'marginTeamPublish')}</button>
 		</div> : null}
 		{confirm ? <>
-			<p>{translate(shared ? 'marginTeamStopHelp' : 'marginTeamPublishHelp')}</p>
+			<p>{translate(shared ? (U.Space.isMyOwner(space) ? 'marginTeamStopHelp' : 'marginTeamDetach') : 'marginTeamPublishHelp')}</p>
 			<div className="deskDirection">
 				{!shared ? <select aria-label={translate('marginTeamDefaultRole')} value={role} disabled={pending}
 					onChange={event => setRole(Number(event.target.value))}>
@@ -76,7 +77,7 @@ export const TeamSpaces = ({ space }: { space?: string }) => {
 			const title = U.Space.getSpaceviewBySpaceId(id)?.name || translate('marginCommonSpace');
 			return <div key={id} className="deskDirection">
 				<strong>{title}</strong>
-				{!managed.includes(id) ? <span>{translate(id === ids[0] ? 'marginTeamReader' : 'marginTeamShared')}</span> :
+				{((id === ids[0]) || !managed.includes(id)) ? <span>{translate(id === ids[0] ? 'marginTeamReader' : 'marginTeamShared')}</span> :
 					<select aria-label={title} disabled={pending || (permissions[id] === undefined)} value={permissions[id] ?? ''}
 						onChange={event => {
 							const role = Number(event.target.value);

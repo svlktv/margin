@@ -1,3 +1,4 @@
+import { hostedWeb, uploadHostedFile } from 'Lib/web/hosted';
 import { hostedDocumentLink, hostedInviteRoute } from 'Lib/objectLink';
 import TextJson from 'json/text.json';
 import * as I from 'Interface';
@@ -859,6 +860,16 @@ class UtilCommon {
 	 */
 	saveClipboardFiles (items: any[], data: any, callBack: (data: any) => void) {
 		if (!items.length) {
+			return;
+		};
+
+		if (hostedWeb) {
+			Promise.all(items.map(async item => {
+				const file = item.file || item;
+				return { name: file.name, path: await uploadHostedFile(file) };
+			})).then(files => callBack({ ...data, files })).catch(() => {
+				Preview.toastShow({ text: translate('blockFileError') });
+			});
 			return;
 		};
 

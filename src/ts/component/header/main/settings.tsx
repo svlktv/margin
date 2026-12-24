@@ -1,3 +1,4 @@
+import { isPrimarySpace } from 'Lib/commonSpace';
 import React, { forwardRef, useEffect, MouseEvent } from 'react';
 import { Icon, Label } from 'Component';
 import * as I from 'Interface';
@@ -11,7 +12,7 @@ const HeaderMainSettings = forwardRef<{}, I.HeaderComponent>((props, ref) => {
 	const globalName = Relation.getStringValue(participant?.globalName);
 	const space = U.Space.getSpaceview();
 	const canModerate = U.Space.canMyParticipantModerate();
-	const showTransfer = (id == 'spaceShare') && U.Space.canTransferOwnership();
+	const showTransfer = !isPrimarySpace(S.Common.space) && (id == 'spaceShare') && U.Space.canTransferOwnership();
 
 	const init = () => {
 		if (space.isShared) {

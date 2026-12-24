@@ -1,3 +1,4 @@
+import { trackText } from 'Lib/textDraft';
 import { teamServer, teamProfile } from 'Lib/web/hosted';
 import * as Sentry from '@sentry/browser';
 import { reaction, IReactionDisposer } from 'mobx';
@@ -700,7 +701,9 @@ class UtilData {
 			S.Block.updateContent(rootId, blockId, { text, marks });
 		};
 
+		const finish = trackText(rootId, blockId, text);
 		C.BlockTextSetText(rootId, blockId, text, marks, focus.state.range, message => {
+			finish?.(message);
 			const current = this.textWrites.get(block);
 			this.textWrites.set(block, { version: current.version, pending: current.pending - 1 });
 			callBack?.(message);

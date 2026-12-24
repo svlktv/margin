@@ -1,4 +1,4 @@
-import { teamServer, teamProfile } from './hosted';
+import { teamServer, teamProfile, uploadHostedFile } from './hosted';
 /**
  * Web-compatible mock of the Electron API for browser mode.
  * This enables running Anytype in a standard web browser without Electron.
@@ -12,15 +12,7 @@ import { productName } from '../productBrand';
  * The dev server writes the file to a temp directory that the backend can access.
  */
 async function uploadFileToServer(file: File): Promise<string> {
-	if (hostedWeb) {
-		const response = await fetch('/api/web-upload', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/octet-stream', 'X-Margin-Filename': encodeURIComponent(file.name) },
-			body: file,
-		});
-		if (!response.ok) throw new Error(`Upload failed: ${response.status}`);
-		return (await response.json()).path;
-	};
+	if (hostedWeb) return uploadHostedFile(file);
 
 	// Read file as base64
 	const base64 = await new Promise<string>((resolve, reject) => {

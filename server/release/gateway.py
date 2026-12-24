@@ -29,7 +29,7 @@ base = base[:start] + """	@loginAssets path /css/style.css /img/logo/margin.png
 				copy_headers X-Margin-Login X-Margin-Slot X-Margin-Desk
 			}
 			request_header -Cookie
-			@documentsOnly expression `path('/api/service-desk/v1/*') && {http.request.header.X-Margin-Desk} != 'yes' && !(method('GET') && path('/api/service-desk/v1/common-space'))`
+			@documentsOnly expression `path('/api/service-desk/v1/*') && {http.request.header.X-Margin-Desk} != 'yes' && !(method('GET') && path('/api/service-desk/v1/common-space')) && !((method('POST') || method('PATCH')) && path('/api/service-desk/v1/common-spaces'))`
 			respond @documentsOnly 403
 """ + base[end:]
 base = base.replace("worker-{http.auth.user.id}", "margin-vault-{http.request.header.X-Margin-Slot}")

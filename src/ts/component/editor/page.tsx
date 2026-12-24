@@ -10,6 +10,7 @@ import Storage from 'Lib/storage';
 import { focus } from 'Lib/focus';
 import { presence } from 'Lib/presence';
 import { virtualBlock } from 'Lib/virtualBlock';
+import { removeDraft, watchDrafts } from 'Lib/textDraft';
 import { useScrollRestore } from 'Hook';
 import useSharedTextRefresh from 'Hook/useSharedTextRefresh';
 import { computeRestoreScrollTop } from 'Lib/util/scrollAnchor';
@@ -21,6 +22,40 @@ interface Props extends I.PageComponent {
 
 const THROTTLE = 40;
 const BUTTON_OFFSET = 10;
+
+const TextRecovery = ({ rootId, readonly }: { rootId: string; readonly: boolean }) => {
+	const [ drafts, setDrafts ] = useState<[string, string][]>([]);
+	const [ saving, setSaving ] = useState(false);
+	useEffect(() => watchDrafts(rootId, setDrafts), [ rootId ]);
+
+	const append = (key: string, text: string) => {
+		setSaving(true);
+		C.BlockCreate(rootId, '', I.BlockPosition.Bottom, {
+			type: I.BlockType.Text,
+			content: { text, style: I.TextStyle.Paragraph, marks: [] },
+		}, message => {
+			setSaving(false);
+			if (message.error.code || !message.blockId) {
+				Preview.toastShow({ text: translate('marginDraftFailed') });
+				return;
+			};
+			removeDraft(key);
+		});
+	};
+
+	return <>{drafts.map(([ key, text ]) => (
+		<div key={key} role="alert" className="marginTextRecovery">
+			<strong>{translate('marginDraftFailed')}</strong>
+			<p>{text || translate('marginDraftEmpty')}</p>
+			{!readonly && !!text && <button className="button black size28" disabled={saving}
+				onClick={() => append(key, text)}>{translate('marginDraftAppend')}</button>}
+			<button className="button blank size28" disabled={saving}
+				onClick={() => S.Popup.open('confirm', { data: {
+					title: translate('marginDraftRemove'), onConfirm: () => removeDraft(key),
+				} })}>{translate('commonDelete')}</button>
+		</div>
+	))}</>;
+};
 
 const EditorPage = forwardRef<I.BlockRef, Props>((props, ref) => {
 	
@@ -2386,6 +2421,7 @@ const EditorPage = forwardRef<I.BlockRef, Props>((props, ref) => {
 			const files = clipboardItems ? U.Common.getDataTransferFiles(clipboardItems) : [];
 
 			if (files.length && !data.files.length) {
+				e.preventDefault();
 				U.Common.saveClipboardFiles(files, data, data => onPasteEvent(e, props, data));
 			} else {
 				e.preventDefault();
@@ -3338,6 +3374,7 @@ const EditorPage = forwardRef<I.BlockRef, Props>((props, ref) => {
 			/>
 			
 			<div id={`editor-${rootId}`} className="editor">
+				<TextRecovery key={rootId} rootId={rootId} readonly={readonly} />
 				<div className="blocks">
 					<Icon id="button-block-add" name="plus/blockAdd" className="buttonAdd" size={19} onClick={onAdd} />
 

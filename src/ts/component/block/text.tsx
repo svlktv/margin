@@ -1,3 +1,4 @@
+import { captureText } from 'Lib/textDraft';
 import { createPortal } from 'react-dom';
 import React, { forwardRef, useRef, useState, useEffect } from 'react';
 import * as Prism from 'prismjs';
@@ -430,6 +431,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 	};
 
 	const onInput = () => {
+		if (!readonly && !localEditor) captureText(rootId, block.id, getTextValue());
 		// Presence can re-render the editor before keyup. Keep the saved caret
 		// at the browser's new position before a render can restore it.
 		if (!keyboard.isComposition) {

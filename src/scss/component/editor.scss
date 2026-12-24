@@ -3,6 +3,12 @@
 @import "./editor/help";
 @import "./editor/bookmark";
 
+.marginTextRecovery { padding: 16px; margin-bottom: 16px; border-radius: 12px; background: var(--color-shape-tertiary); overflow-wrap: anywhere; }
+.marginTextRecovery {
+	p { white-space: pre-wrap; margin: 8px 0px; max-height: 180px; overflow: auto; }
+	.button { margin: 4px 8px 0px 0px; }
+}
+
 .editorWrapper { margin: 0px auto; min-width: 300px; }
 .editorWrapper {
 	.blocks { margin-left: -48px; }
