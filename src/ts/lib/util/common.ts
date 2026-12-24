@@ -1,3 +1,4 @@
+import { hostedDocumentLink } from 'Lib/objectLink';
 import TextJson from 'json/text.json';
 import * as I from 'Interface';
 import Storage from 'Lib/storage';
@@ -1203,6 +1204,8 @@ class UtilCommon {
 		try {
 			const u = new URL(url);
 			const { hostname, pathname, hash, searchParams, protocol } = u;
+			const documentLink = hostedDocumentLink(url, globalThis.location?.origin);
+			if (documentLink) return documentLink.replace('anytype://', '/');
 
 			if (protocol == `${J.Constant.protocol}:`) {
 				return url.replace(new RegExp(`^${J.Constant.protocol}://`), '/');

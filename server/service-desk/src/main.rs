@@ -1,5 +1,6 @@
 mod model;
 mod store;
+mod team;
 #[cfg(test)]
 mod tests;
 
@@ -81,10 +82,10 @@ fn public_user(user: &User) -> Value {
     json!({ "id": user.id, "name": user.name })
 }
 
-fn principal(data: &Data, key: &str) -> Result<User, Fault> {
+fn principal(data: &Data, identity: &team::Identity) -> Result<User, Fault> {
     data.accounts
         .values()
-        .find(|account| account.user.active && account.digest == key)
+        .find(|account| account.user.active && identity.matches(account))
         .map(|account| account.user.clone())
         .ok_or(Fault(StatusCode::UNAUTHORIZED, "unauthorized"))
 }
@@ -95,20 +96,16 @@ async fn run<T: Send + 'static>(
     write: bool,
     action: impl FnOnce(&mut Data, User) -> Result<T, Fault> + Send + 'static,
 ) -> Result<T, Fault> {
-    let key = headers
-        .get(KEY_HEADER)
-        .and_then(|value| value.to_str().ok())
-        .and_then(digest)
-        .ok_or(Fault(StatusCode::UNAUTHORIZED, "unauthorized"))?;
+    let identity = team::Identity::from_headers(&store, &headers)?;
     tokio::task::spawn_blocking(move || {
         if write {
             store.write(|data| {
-                let user = principal(data, &key)?;
+                let user = principal(data, &identity)?;
                 action(data, user)
             })
         } else {
             store.read_owned(|mut data| {
-                let user = principal(&data, &key)?;
+                let user = principal(&data, &identity)?;
                 action(&mut data, user)
             })
         }
@@ -129,7 +126,10 @@ fn admin(user: &User) -> Result<(), Fault> {
 }
 
 async fn me(State(store): State<App>, headers: HeaderMap) -> JsonResult {
-    run(store, headers, false, |_, user| ok(json!(user))).await
+    run(store, headers, false, |data, user| {
+        team::profile(data, &user)
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -225,6 +225,7 @@ async fn create_ticket(
             assignee: None,
             created_at,
             updated_at: created_at,
+            participants: BTreeSet::new(),
             replies: Vec::new(),
             events: Vec::new(),
         };
@@ -331,12 +332,14 @@ async fn patch_ticket(
             priority,
         });
         let view = ticket.view(&user);
+        let participants = ticket.participants.clone();
         let author = ticket.author.id.clone();
         let current_assignee = ticket.assignee.clone();
         if status.is_some() {
             let recipients = [Some(author), current_assignee]
                 .into_iter()
                 .flatten()
+                .chain(participants)
                 .filter(|id| id != &user.id)
                 .collect::<BTreeSet<_>>();
             data.notify(id, recipients, NoticeKind::StatusChanged);
@@ -390,6 +393,13 @@ async fn reply(
         String::new()
     };
     run(store, headers, true, move |data, user| {
+        if data
+            .library_space_id
+            .as_ref()
+            .is_some_and(|space| input.documents.iter().any(|doc| &doc.space_id != space))
+        {
+            return Err(Fault::invalid());
+        }
         let ticket = visible_ticket(data, id, &user)?;
         if input.internal && !user.role.staff() {
             return Err(Fault::forbidden());
@@ -416,7 +426,10 @@ async fn reply(
                 return Err(Fault::conflict());
             }
             Some(status)
-        } else if is_author && !input.internal && ticket.status == Status::WaitingResponse {
+        } else if (is_author || !user.role.staff())
+            && !input.internal
+            && ticket.status == Status::WaitingResponse
+        {
             Some(Status::InProgress)
         } else {
             None
@@ -443,17 +456,24 @@ async fn reply(
         let view = ticket.view(&user);
         let author = ticket.author.id.clone();
         let assignee = ticket.assignee.clone();
-        let mut recipients = BTreeSet::new();
+        let mut recipients = ticket.participants.clone();
+        recipients.remove(&user.id);
         if !input.internal && !is_author {
-            recipients.insert(author);
+            recipients.insert(author.clone());
         }
         if let Some(assignee) = assignee.filter(|id| id != &user.id) {
             recipients.insert(assignee);
-        } else if is_author {
+        } else if is_author || !user.role.staff() {
             recipients.extend(data.team(&user.id));
         }
         if !input.internal {
-            data.notify(id, recipients, NoticeKind::Reply);
+            if next.is_some() {
+                recipients.insert(author);
+                recipients.remove(&user.id);
+                data.notify(id, recipients, NoticeKind::StatusChanged);
+            } else {
+                data.notify(id, recipients, NoticeKind::Reply);
+            }
         }
         ok(view)
     })
@@ -479,7 +499,11 @@ async fn users(State(store): State<App>, headers: HeaderMap) -> JsonResult {
         ok(json!(
             data.accounts
                 .values()
-                .map(|account| &account.user)
+                .map(|account| {
+                    let mut user = json!(account.user);
+                    user["login"] = json!(account.login);
+                    user
+                })
                 .collect::<Vec<_>>()
         ))
     })
@@ -513,6 +537,8 @@ async fn create_user(
             id.clone(),
             Account {
                 user: account_user.clone(),
+                login: None,
+                profile: None,
                 digest: digest(&key).expect("generated key"),
             },
         );
@@ -539,11 +565,15 @@ async fn patch_user(
     Path(id): Path<String>,
     Json(input): Json<UserChange>,
 ) -> JsonResult {
+    let team = store.team_admin.is_some();
     run(store, headers, true, move |data, user| {
         admin(&user)?;
         let account = data.accounts.get(&id).ok_or_else(Fault::missing)?;
         let role = input.role.unwrap_or(account.user.role);
         let active = input.active.unwrap_or(account.user.active);
+        if team && active && account.login.is_none() {
+            return Err(Fault::invalid());
+        }
         if account.user.role == Role::Admin
             && account.user.active
             && (role != Role::Admin || !active)
@@ -582,7 +612,9 @@ async fn patch_user(
                 data.notify(ticket_id, data.team(&user.id), NoticeKind::Unassigned);
             }
         }
-        ok(json!(updated))
+        let mut result = json!(updated);
+        result["login"] = json!(data.accounts[&id].login);
+        ok(result)
     })
     .await
 }
@@ -672,15 +704,29 @@ async fn mark_notice(
 }
 
 fn router(store: App, origins: Vec<HeaderValue>) -> Router {
-    let api = Router::new()
+    let accounts = if store.team_admin.is_some() {
+        Router::new()
+            .route("/session", post(team::start))
+            .route(
+                "/common-space",
+                get(team::common_space).post(team::register_space),
+            )
+            .route("/users", get(users))
+    } else {
+        Router::new()
+            .route("/users", get(users).post(create_user))
+            .route("/users/{id}/access-key", post(rotate_key))
+    };
+    let api = accounts
+        .route("/library", patch(team::library))
+        .route("/members", get(team::members))
+        .route("/tickets/{id}/participants", patch(team::participant))
         .route("/me", get(me))
         .route("/tickets", get(tickets).post(create_ticket))
         .route("/tickets/{id}", get(get_ticket).patch(patch_ticket))
         .route("/tickets/{id}/replies", post(reply))
         .route("/staff", get(staff))
-        .route("/users", get(users).post(create_user))
         .route("/users/{id}", patch(patch_user))
-        .route("/users/{id}/access-key", post(rotate_key))
         .route("/notifications", get(notifications))
         .route("/notifications/{id}", patch(mark_notice))
         .layer(DefaultBodyLimit::max(64 * 1024));
@@ -714,7 +760,15 @@ fn bootstrap(store: &Store, read_key: impl FnOnce() -> Result<String, Fault>) ->
                 role: Role::Admin,
                 active: true,
             };
-            data.accounts.insert(id, Account { user, digest });
+            data.accounts.insert(
+                id,
+                Account {
+                    user,
+                    digest,
+                    login: None,
+                    profile: None,
+                },
+            );
         }
         Ok(())
     })
@@ -723,13 +777,18 @@ fn bootstrap(store: &Store, read_key: impl FnOnce() -> Result<String, Fault>) ->
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path: PathBuf = env::var("MARGIN_DESK_DATABASE")?.into();
-    let store = Arc::new(Store::open(&path)?);
-    bootstrap(&store, || {
-        env::var("MARGIN_DESK_ADMIN_KEY_FILE")
-            .map_err(Fault::database)
-            .and_then(|path| fs::read_to_string(path).map_err(Fault::database))
-    })
-    .map_err(|fault| format!("Service Desk initialization failed: {}", fault.1))?;
+    let mut store = Store::open(&path)?;
+    if let Ok(login) = env::var("MARGIN_DESK_TEAM_ADMIN") {
+        team::configure(&mut store, login, env::var("MARGIN_DESK_LINKS").ok())?;
+    } else {
+        bootstrap(&store, || {
+            env::var("MARGIN_DESK_ADMIN_KEY_FILE")
+                .map_err(Fault::database)
+                .and_then(|path| fs::read_to_string(path).map_err(Fault::database))
+        })
+        .map_err(|fault| format!("Service Desk initialization failed: {}", fault.1))?;
+    }
+    let store = Arc::new(store);
     let origins = env::var("MARGIN_DESK_ORIGINS").unwrap_or_default();
     let mut parsed = Vec::new();
     for origin in origins

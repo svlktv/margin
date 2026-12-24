@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { observer } from 'mobx-react-lite';
 import { Loader, Icon, IconObject, ObjectName } from 'Component';
 import * as I from 'Interface';
+import { getObjectLink, hostedDocumentLink } from 'Lib/objectLink';
+import { deskLibrary } from 'Lib/serviceDesk';
 import { isReportSpace } from 'Lib/reportSpace';
 import type { DeskDocument } from 'Lib/serviceDeskProtocol';
 
@@ -40,9 +42,13 @@ export const DeskDocumentLink = observer(({ document, onRemove }: { document: De
 	);
 });
 
+export const deskSpaces = () => U.Space.getList().filter(space => space.targetSpaceId && space.isLocalOk
+	&& !space.isAccountDeleted && !space.isAccountRemoving && !isReportSpace(space)
+	&& space.isShared && !space.isOneToOne);
+
 export function chooseDeskDocument (element: HTMLElement, onSelect: (document: DeskDocument) => void) {
-	const spaces = U.Space.getList().filter(space => space.targetSpaceId && space.isLocalOk
-		&& !space.isAccountDeleted && !space.isAccountRemoving && !isReportSpace(space));
+	const library = deskLibrary();
+	const spaces = deskSpaces().filter(space => !library || (space.targetSpaceId === library));
 	const open = (spaceId: string) => S.Menu.open('searchObject', {
 		element,
 		vertical: I.MenuDirection.Top,
@@ -79,9 +85,17 @@ export function chooseDeskDocument (element: HTMLElement, onSelect: (document: D
 
 export const DeskText = ({ text }: { text: string }) => (
 	<span className="deskText">
-		{text.split(/(https?:\/\/[^\s<>"']+)/i).map((part, index) => {
+		{text.split(/((?:https?|anytype):\/\/[^\s<>"']+)/i).map((part, index) => {
 			if (index % 2 === 0) return part;
 			const link = part.replace(/[.,!?;:]+$/, '');
+			const route = hostedDocumentLink(link, window.location.origin) || getObjectLink(link);
+			if (route) {
+				const { target, spaceId, messageId } = U.Common.getLinkParamFromUrl(route);
+				if (target && spaceId && !messageId) {
+					return <React.Fragment key={index}><DeskDocumentLink document={{ id: target, spaceId }} />{part.slice(link.length)}</React.Fragment>;
+				};
+			};
+			if (link.startsWith('anytype:')) return part;
 			return <React.Fragment key={index}><a href={link} onClick={event => {
 				event.preventDefault();
 				Action.openUrl(link);

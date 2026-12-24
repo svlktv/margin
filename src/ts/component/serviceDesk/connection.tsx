@@ -1,13 +1,21 @@
 import React, { useState } from 'react';
-import { Icon } from 'Component';
-import { connectDesk, deskDefaultOrigin } from 'Lib/serviceDesk';
+import { Loader, Icon } from 'Component';
+import { connectDesk, deskDefaultOrigin, restoreDesk, useTeamError } from 'Lib/serviceDesk';
 
 const DeskConnection = ({ accountId }: { accountId: string }) => {
 	const origin = deskDefaultOrigin();
+	const teamError = useTeamError(accountId);
 	const [ address, setAddress ] = useState(origin);
 	const [ key, setKey ] = useState('');
 	const [ error, setError ] = useState('');
 	const [ pending, setPending ] = useState(false);
+
+	if (origin) {
+		return teamError ? <div className="marginDeskForm marginDeskConnection" role="alert">
+			<p>{teamError}</p>
+			<button className="button blank size32" type="button" onClick={() => void restoreDesk(accountId)}>{translate('marginDeskRefresh')}</button>
+		</div> : <Loader />;
+	};
 
 	return (
 		<form className="marginDeskForm marginDeskConnection" onSubmit={async event => {

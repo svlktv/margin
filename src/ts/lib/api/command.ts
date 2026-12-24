@@ -1,3 +1,4 @@
+import { isCommonSpace } from 'Lib/commonSpace';
 import * as I from 'Interface';
 import { apiKeyCreateError } from 'Lib/apiKey';
 import { isValidLinkGrant } from 'Lib/linkApprovalGrant';
@@ -132,6 +133,10 @@ export const WorkspaceSetHomepage = (spaceId: string, id: string, callBack?: (me
 // ---------------------- SPACE ---------------------- //
 
 export const SpaceDelete = (spaceId:string, callBack?: (message: any) => void) => {
+	if (isCommonSpace(spaceId)) {
+		callBack?.({ error: { code: 1, description: translate('marginCommonSpaceHint') } });
+		return;
+	};
 	dispatcher.request('SpaceDelete', { spaceId }, callBack);
 };
 
@@ -1881,6 +1886,10 @@ export const SpaceInviteGenerate = (spaceId: string, inviteType?: I.InviteType, 
 };
 
 export const SpaceInviteChange = (spaceId: string, permissions: I.ParticipantPermissions, callBack?: (message: any) => void) => {
+	if (isCommonSpace(spaceId)) {
+		callBack?.({ error: { code: 1, description: translate('marginCommonSpaceHint') } });
+		return;
+	};
 	dispatcher.request('SpaceInviteChange', {
 		spaceId,
 		permissions: permissions as number,
@@ -1895,6 +1904,10 @@ export const SpaceInviteView = (cid: string, key: string, callBack?: (message: a
 };
 
 export const SpaceInviteRevoke = (spaceId: string, callBack?: (message: any) => void) => {
+	if (isCommonSpace(spaceId)) {
+		callBack?.({ error: { code: 1, description: translate('marginCommonSpaceHint') } });
+		return;
+	};
 	dispatcher.request('SpaceInviteRevoke', { spaceId }, callBack);
 };
 
@@ -1903,6 +1916,10 @@ export const SpaceInviteGetCurrent = (spaceId: string, callBack?: (message: any)
 };
 
 export const SpaceStopSharing = (spaceId: string, callBack?: (message: any) => void) => {
+	if (isCommonSpace(spaceId)) {
+		callBack?.({ error: { code: 1, description: translate('marginCommonSpaceHint') } });
+		return;
+	};
 	dispatcher.request('SpaceStopSharing', { spaceId }, callBack);
 };
 
@@ -1949,6 +1966,10 @@ export const SpaceParticipantPermissionsChange = (spaceId: string, changes: any[
 };
 
 export const SpaceParticipantRemove = (spaceId: string, identities: string[], callBack?: (message: any) => void) => {
+	if (isCommonSpace(spaceId)) {
+		callBack?.({ error: { code: 1, description: translate('marginCommonSpaceHint') } });
+		return;
+	};
 	dispatcher.request('SpaceParticipantRemove', {
 		spaceId,
 		identities,

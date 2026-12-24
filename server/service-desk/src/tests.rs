@@ -20,13 +20,23 @@ async fn request(
     key: &str,
     body: Value,
 ) -> (StatusCode, Value) {
+    let builder = Request::builder().header("x-margin-desk-key", key);
+    send(app, method, path, builder, body).await
+}
+
+async fn send(
+    app: &Router,
+    method: &str,
+    path: &str,
+    builder: axum::http::request::Builder,
+    body: Value,
+) -> (StatusCode, Value) {
     let response = app
         .clone()
         .oneshot(
-            Request::builder()
+            builder
                 .method(method)
                 .uri(format!("{ROOT}{path}"))
-                .header("x-margin-desk-key", key)
                 .header("content-type", "application/json")
                 .body(Body::from(body.to_string()))
                 .unwrap(),
@@ -400,4 +410,220 @@ async fn account_changes_keep_independent_fields_and_update_live_permissions() {
         request(&app, "GET", &task, &member, Value::Null).await.0,
         StatusCode::NOT_FOUND
     );
+}
+
+async fn member(
+    app: &Router,
+    login: &str,
+    method: &str,
+    path: &str,
+    body: Value,
+    status: u16,
+) -> Value {
+    let builder = Request::builder()
+        .header("x-margin-member", login)
+        .header("x-margin-account", format!("profile-{login}"));
+    let (actual, result) = send(app, method, path, builder, body).await;
+    assert_eq!(actual.as_u16(), status, "{login} {method} {path} {result}");
+    result["data"].clone()
+}
+
+#[tokio::test]
+async fn margin_accounts_and_participants() {
+    let directory = TempDir::new().unwrap();
+    let open = || {
+        let mut store = Store::open(&directory.path().join("team.redb")).unwrap();
+        super::team::configure(&mut store, "member1".into(), None).unwrap();
+        router(Arc::new(store), vec![])
+    };
+    let app = open();
+    assert_eq!(request(&app, "GET", "/me", ADMIN, Value::Null).await.0, 401);
+    let join = json!({"name":""});
+    member(&app, "member21", "POST", "/session", join.clone(), 401).await;
+    let admin = member(&app, "member1", "POST", "/session", join.clone(), 200).await;
+    assert_eq!(admin["role"], "admin");
+    let wrong = Request::builder()
+        .header("x-margin-member", "member1")
+        .header("x-margin-account", "other");
+    assert_eq!(
+        send(&app, "POST", "/session", wrong, join.clone()).await.0,
+        403
+    );
+    let employee = member(&app, "member2", "POST", "/session", join.clone(), 200).await;
+    assert_eq!(employee["role"], "employee");
+    let guest = member(&app, "member20", "POST", "/session", join.clone(), 200).await;
+    let user_path = format!("/users/{}", guest["id"].as_str().unwrap());
+    member(
+        &app,
+        "member2",
+        "PATCH",
+        &user_path,
+        json!({"role":"admin"}),
+        403,
+    )
+    .await;
+    member(
+        &app,
+        "member2",
+        "POST",
+        "/tickets",
+        json!({"title":"Printer","description":"Help"}),
+        201,
+    )
+    .await;
+    member(&app, "member20", "GET", "/tickets/1", Value::Null, 404).await;
+    member(
+        &app,
+        "member1",
+        "PATCH",
+        "/library",
+        json!({"spaceId":"shared"}),
+        200,
+    )
+    .await;
+    member(
+        &app,
+        "member2",
+        "PATCH",
+        "/library",
+        json!({"spaceId":"other"}),
+        403,
+    )
+    .await;
+    member(
+        &app,
+        "member1",
+        "POST",
+        "/tickets/1/replies",
+        json!({"body":"Note","internal":true}),
+        200,
+    )
+    .await;
+    for (space, status) in [("personal", 422), ("shared", 200)] {
+        member(
+            &app,
+            "member1",
+            "POST",
+            "/tickets/1/replies",
+            json!({"body":"Guide","documents":[{"spaceId":space,"id":"page"}]}),
+            status,
+        )
+        .await;
+    }
+    let participants = "/tickets/1/participants";
+    member(
+        &app,
+        "member2",
+        "PATCH",
+        participants,
+        json!({"userId":guest["id"],"add":true}),
+        200,
+    )
+    .await;
+    let ticket = member(&app, "member20", "GET", "/tickets/1", Value::Null, 200).await;
+    assert_eq!(ticket["replies"].as_array().unwrap().len(), 1);
+    assert_eq!(ticket["allowedStatuses"], json!([]));
+    member(
+        &app,
+        "member20",
+        "POST",
+        "/tickets/1/replies",
+        json!({"body":"Thanks"}),
+        200,
+    )
+    .await;
+    let current = member(&app, "member1", "GET", "/tickets/1", Value::Null, 200).await;
+    let claimed = member(
+        &app,
+        "member1",
+        "PATCH",
+        "/tickets/1",
+        json!({
+            "revision":current["revision"],"assignee":admin["id"],"status":"in_progress"
+        }),
+        200,
+    )
+    .await;
+    member(
+        &app,
+        "member1",
+        "POST",
+        "/tickets/1/replies",
+        json!({
+            "revision":claimed["revision"],"body":"Resolved","status":"done"
+        }),
+        200,
+    )
+    .await;
+    for login in ["member2", "member20"] {
+        let notices = member(&app, login, "GET", "/notifications", Value::Null, 200).await;
+        assert_eq!(notices[0]["status"], "done");
+        assert_eq!(notices[1]["status"], "in_progress");
+    }
+    let remove = json!({"userId":guest["id"],"add":false});
+    member(&app, "member20", "PATCH", participants, remove.clone(), 403).await;
+    member(&app, "member2", "PATCH", participants, remove, 200).await;
+    member(&app, "member20", "GET", "/tickets/1", Value::Null, 404).await;
+    assert_eq!(
+        member(&app, "member20", "GET", "/notifications", Value::Null, 200).await,
+        json!([])
+    );
+    member(
+        &app,
+        "member1",
+        "PATCH",
+        &user_path,
+        json!({"role":"specialist"}),
+        200,
+    )
+    .await;
+    member(&app, "member20", "GET", "/tickets/1", Value::Null, 200).await;
+    member(
+        &app,
+        "member1",
+        "PATCH",
+        &user_path,
+        json!({"active":false}),
+        200,
+    )
+    .await;
+    drop(app);
+    let app = open();
+    member(&app, "member20", "POST", "/session", join.clone(), 403).await;
+    assert_eq!(
+        member(&app, "member2", "POST", "/session", join, 200).await["id"],
+        employee["id"]
+    );
+}
+
+#[tokio::test]
+async fn common_space_is_shared_before_desk_onboarding_and_survives_restart() {
+    let directory = TempDir::new().unwrap();
+    let open = || {
+        let mut store = Store::open(&directory.path().join("team.redb")).unwrap();
+        super::team::configure(&mut store, "member1".into(), None).unwrap();
+        router(Arc::new(store), vec![])
+    };
+    let app = open();
+    let path = "/common-space";
+    let space = json!({"spaceId":"team","inviteCid":"cid","inviteKey":"test"});
+    member(&app, "member2", "POST", path, space.clone(), 403).await;
+    member(&app, "member1", "POST", path, space.clone(), 200).await;
+    let mut other = space.clone();
+    other["spaceId"] = json!("other");
+    member(&app, "member1", "POST", path, other, 409).await;
+    drop(app);
+    let app = open();
+    let result = member(&app, "member20", "GET", path, Value::Null, 200).await;
+    assert_eq!(result, json!({"owner":false,"space":space}));
+    let user = member(
+        &app,
+        "member2",
+        "POST",
+        "/session",
+        json!({"name":"Pat"}),
+        200,
+    )
+    .await;
+    assert_eq!(user["librarySpaceId"], "team");
 }

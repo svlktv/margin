@@ -100,6 +100,7 @@
 .header.authIndex, 
 .header.authLogout {
 	.logo { font-size: 16px; line-height: 20px; font-weight: 600; }
+	.logo::before { content: ''; display: inline-block; width: 24px; height: 24px; vertical-align: middle; margin-right: 8px; background: url('~img/logo/margin.png') center / cover; }
 
 	.select {
 		border: 0px; -webkit-app-region: no-drag; padding: 4px 6px; border-radius: 6px;

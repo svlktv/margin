@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getObjectLink } from './objectLink';
+import { getObjectLink, hostedDocumentLink } from './objectLink';
 
 describe('getObjectLink', () => {
 
@@ -39,4 +39,14 @@ describe('getObjectLink', () => {
 		expect(getObjectLink('not a url')).toBe('');
 	});
 
+});
+
+describe('hostedDocumentLink', () => {
+	it('keeps only the page and space on the current Margin server', () => {
+		const origin = 'https://workspace.example';
+		const path = '/main/edit/page/spaceId/team';
+		expect(hostedDocumentLink(origin + path + '?action=extra', origin)).toBe('anytype://object?objectId=page&spaceId=team');
+		expect(hostedDocumentLink('https://external.example' + path, origin)).toBe('');
+		expect(hostedDocumentLink(origin + '/main/service-desk/1', origin)).toBe('');
+	});
 });

@@ -1,10 +1,10 @@
 export type DeskRole = 'employee' | 'specialist' | 'admin';
 export type DeskStatus = 'waiting_support' | 'in_progress' | 'waiting_response' | 'done' | 'closed';
 export type DeskPriority = 'low' | 'normal' | 'high' | 'critical';
-export type DeskNoticeKind = 'new_ticket' | 'reply' | 'assigned' | 'unassigned' | 'status_changed';
+export type DeskNoticeKind = 'new_ticket' | 'reply' | 'assigned' | 'unassigned' | 'participant' | 'status_changed';
 
 export interface DeskPerson { id: string; name: string }
-export interface DeskUser extends DeskPerson { role: DeskRole; active: boolean }
+export interface DeskUser extends DeskPerson { login?: string; librarySpaceId?: string; role: DeskRole; active: boolean }
 export interface DeskAccess { user: DeskUser; key: string }
 export interface DeskDocument { id: string; spaceId: string }
 export interface DeskReply {
@@ -18,11 +18,11 @@ export interface DeskSummary {
 	author: DeskPerson; assignee: string | null; updatedAt: number;
 }
 export interface DeskTicket extends DeskSummary {
-	revision: number | null; description: string; replies: DeskReply[]; events: DeskEvent[];
+	participants?: string[]; revision: number | null; description: string; replies: DeskReply[]; events: DeskEvent[];
 	allowedStatuses: DeskStatus[]; createdAt: number;
 }
 export interface DeskNotice {
-	id: number; ticketId: number; kind: DeskNoticeKind; read: boolean; createdAt: number;
+	id: number; ticketId: number; kind: DeskNoticeKind; status?: DeskStatus; read: boolean; createdAt: number;
 }
 export interface DeskConnection { origin: string; key: string }
 export interface DeskRequest { path: string; method?: 'GET' | 'POST' | 'PATCH'; body?: unknown }
@@ -44,21 +44,30 @@ export function deskConnection (address: string, key: string): DeskConnection {
 
 export async function requestDesk<T> (connection: DeskConnection, request: DeskRequest, signal?: AbortSignal, transport = fetch): Promise<DeskResponse<T>> {
 	const verified = deskConnection(connection.origin, connection.key);
+	return sendDesk(verified.origin, { 'X-Margin-Desk-Key': verified.key }, 'omit', request, signal, transport);
+}
+
+export function requestTeamDesk<T> (accountId: string, request: DeskRequest, signal?: AbortSignal): Promise<DeskResponse<T>> {
+	return sendDesk(window.location.origin, { 'X-Margin-Account': accountId }, 'same-origin', request, signal, fetch);
+}
+
+async function sendDesk<T> (origin: string, headers: Record<string, string>, credentials: RequestCredentials,
+	request: DeskRequest, signal: AbortSignal | undefined, transport: typeof fetch): Promise<DeskResponse<T>> {
 	const [ pathname ] = request.path.split('?');
-	if (!/^\/(?:me|staff|tickets(?:\/\d+(?:\/replies)?)?|users(?:\/[a-f0-9-]+(?:\/access-key)?)?|notifications(?:\/\d+)?)$/.test(pathname)) {
+	if (!/^\/(?:me|session|common-space|members|library|staff|tickets(?:\/\d+(?:\/(?:replies|participants))?)?|users(?:\/[a-f0-9-]+(?:\/access-key)?)?|notifications(?:\/\d+)?)$/.test(pathname)) {
 		throw new Error('path');
 	};
 	if (request.method && ![ 'GET', 'POST', 'PATCH' ].includes(request.method)) throw new Error('method');
 
-	const response = await transport(verified.origin + '/api/service-desk/v1' + request.path, {
+	const response = await transport(origin + '/api/service-desk/v1' + request.path, {
 		method: request.method || 'GET',
 		headers: {
-			'X-Margin-Desk-Key': verified.key,
+			...headers,
 			...(request.body === undefined ? {} : { 'Content-Type': 'application/json' }),
 		},
 		body: request.body === undefined ? undefined : JSON.stringify(request.body),
 		redirect: 'error',
-		credentials: 'omit',
+		credentials,
 		cache: 'no-store',
 		signal,
 	});

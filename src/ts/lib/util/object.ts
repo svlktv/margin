@@ -1,3 +1,4 @@
+import { hostedWeb } from 'Lib/web/hosted';
 import { history as historyPopup } from 'Lib/history';
 import { getIconSvg } from 'Component/util/icons';
 import * as I from 'Interface';
@@ -1193,6 +1194,11 @@ class UtilObject {
 		const cb = (link: string) => {
 			U.Common.copyToast(translate('commonLink'), link);
 			analytics.event('CopyLink', { route });
+		};
+
+		if (hostedWeb && !add && (this.actionByLayout(object.layout) === 'edit')) {
+			cb(window.location.origin + '/main/edit/' + object.id + '/spaceId/' + space.targetSpaceId);
+			return;
 		};
 
 		let link = '';

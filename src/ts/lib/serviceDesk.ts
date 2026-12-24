@@ -1,9 +1,11 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { desktopBuild, hostedWeb } from './web/hosted';
-import { deskConnection, requestDesk, type DeskConnection, type DeskRequest, type DeskResponse, type DeskUser } from './serviceDeskProtocol';
+import { deskConnection, requestDesk, requestTeamDesk, type DeskConnection, type DeskNotice, type DeskRequest, type DeskResponse, type DeskUser } from './serviceDeskProtocol';
+
+type Connection = DeskConnection | { accountId: string };
 
 interface Session {
-	connection: DeskConnection;
+	connection: Connection;
 	user: DeskUser;
 	unread: number;
 }
@@ -11,6 +13,7 @@ interface Session {
 const sessions = new Map<string, Session>();
 const restoring = new Map<string, Promise<void>>();
 const restored = new Set<string>();
+const teamErrors = new Map<string, string>();
 const listeners = new Set<() => void>();
 const inBrowser = () => window.isWebVersion && !desktopBuild;
 const credentialName = (accountId: string) => 'margin-service-desk:' + accountId;
@@ -24,7 +27,8 @@ const publish = (accountId: string, session?: Session) => {
 	for (const listener of listeners) listener();
 };
 
-function transport<T> (connection: DeskConnection, request: DeskRequest, signal?: AbortSignal): Promise<DeskResponse<T>> {
+function transport<T> (connection: Connection, request: DeskRequest, signal?: AbortSignal): Promise<DeskResponse<T>> {
+	if ('accountId' in connection) return requestTeamDesk<T>(connection.accountId, request, signal);
 	if (window.isWebVersion) return requestDesk<T>(connection, request, signal);
 	return Renderer.send('marginDeskRequest', connection, request);
 }
@@ -54,11 +58,38 @@ export async function connectDesk (accountId: string, address: string, key: stri
 	publish(accountId, { connection, user: reply.data, unread: 0 });
 }
 
+export function useTeamError (accountId: string) {
+	return useSyncExternalStore(subscribe, () => teamErrors.get(accountId));
+}
+
+export function deskLibrary () {
+	return sessions.get(S.Auth.account?.id)?.user.librarySpaceId;
+}
+
+async function joinTeam (accountId: string) {
+	const connection = { accountId };
+	const name = U.Space.getProfile()?.name || '';
+	const reply = await transport<DeskUser>(connection, { path: '/session', method: 'POST', body: { name } }).catch(() => null);
+	if (S.Auth.account?.id !== accountId) return;
+	if ((reply?.status === 200) && reply.data) {
+		teamErrors.delete(accountId);
+		publish(accountId, { connection, user: reply.data, unread: 0 });
+	} else {
+		teamErrors.set(accountId, translate(reply?.status === 403 ? 'marginDeskTeamDenied' : 'marginDeskUnavailable'));
+		publish(accountId);
+	};
+}
+
 export function restoreDesk (accountId: string) {
-	if (!accountId || inBrowser() || restored.has(accountId) || sessions.has(accountId)) return;
+	if (!accountId || sessions.has(accountId)) return;
+	if (!hostedWeb && (inBrowser() || restored.has(accountId))) return;
 	if (restoring.has(accountId)) return restoring.get(accountId);
 	const work = (async () => {
 		try {
+			if (hostedWeb) {
+				await joinTeam(accountId);
+				return;
+			};
 			const value = await Renderer.send('keytarGet', credentialName(accountId));
 			if (!value) {
 				restored.add(accountId);
@@ -106,28 +137,74 @@ export async function callDesk<T> (accountId: string, request: DeskRequest, sign
 	if (signal?.aborted || current?.connection !== session.connection || S.Auth.account?.id !== accountId) {
 		throw new DOMException('Service Desk session changed', 'AbortError');
 	};
-	if (reply?.status === 401) publish(accountId);
+	if ((reply?.status === 401) || (hostedWeb && (reply?.status === 403) && (request.path === '/me'))) {
+		if (hostedWeb) teamErrors.set(accountId, translate('marginDeskTeamDenied'));
+		publish(accountId);
+	};
 	if (!reply || reply.status < 200 || reply.status >= 300) throw Object.assign(new Error(deskError(reply?.status)), { status: reply?.status });
 	if (typeof reply.unread === 'number' && reply.unread !== current.unread) publish(accountId, { ...current, unread: reply.unread });
-	if (request.path === '/me' && reply.data) {
+	if ([ '/me', '/library', '/session' ].includes(request.path) && reply.data) {
 		const user = reply.data as DeskUser;
-		if (user.role !== current.user.role || user.name !== current.user.name) publish(accountId, { ...current, user });
+		if ((user.role !== current.user.role) || (user.name !== current.user.name) || (user.librarySpaceId !== current.user.librarySpaceId)) publish(accountId, { ...current, user });
 	};
 	return reply;
+}
+
+const alertsKey = (accountId: string) => 'margin:desk-alerts:' + accountId;
+export const alertsEnabled = (accountId: string) => localStorage.getItem(alertsKey(accountId)) === '1';
+export const noticeText = (notice: DeskNotice) => notice.status ? translate('marginDeskStatus_' + notice.status) :
+	translate('marginDeskNotice_' + notice.kind);
+
+export async function setDeskAlerts (accountId: string, enabled: boolean) {
+	if (enabled && window.isWebVersion) {
+		if (!('Notification' in window) || (await Notification.requestPermission() !== 'granted')) return false;
+	};
+	localStorage.setItem(alertsKey(accountId), enabled ? '1' : '0');
+	return true;
+}
+
+async function showDeskAlert (accountId: string, notice: DeskNotice) {
+	const id = 'desk-' + accountId + '-' + notice.id;
+	const title = 'Margin · SD-' + notice.ticketId;
+	const text = noticeText(notice);
+	if (!window.isWebVersion) {
+		await Renderer.send('notification', { id, title, text });
+		return;
+	};
+	if (!('Notification' in window) || (Notification.permission !== 'granted')) return;
+	const registration = hostedWeb && await navigator.serviceWorker?.getRegistration();
+	if (registration?.active) {
+		await registration.showNotification(title, { body: text, tag: id, icon: '/margin-192.png' });
+	} else {
+		new Notification(title, { body: text, tag: id });
+	};
 }
 
 export function useDeskUnread (accountId: string) {
 	const session = useDeskSession(accountId);
 	const connection = session?.connection;
+	const profileName = hostedWeb && accountId ? U.Space.getProfile()?.name : '';
+	useEffect(() => {
+		if (!profileName || !session || (profileName === session.user.name)) return;
+		void callDesk<DeskUser>(accountId, { path: '/session', method: 'POST', body: { name: profileName } }).catch(() => {});
+	}, [ accountId, profileName, session?.user.name ]);
 	useEffect(() => {
 		if (!accountId) return;
 		const controller = new AbortController();
+		let latest: number | undefined;
 		const update = () => {
 			if (!sessions.has(accountId)) {
 				void restoreDesk(accountId);
 				return;
 			};
-			void callDesk(accountId, { path: '/notifications' }, controller.signal).catch(() => {});
+			void callDesk<DeskNotice[]>(accountId, { path: '/notifications' }, controller.signal).then(({ data }) => {
+				const previous = latest;
+				latest = Math.max(previous || 0, data[0]?.id || 0);
+				if ((previous === undefined) || !alertsEnabled(accountId)) return;
+				for (const notice of data) {
+					if ((notice.id > previous) && !notice.read) void showDeskAlert(accountId, notice).catch(() => {});
+				};
+			}).catch(() => {});
 			void callDesk<DeskUser>(accountId, { path: '/me' }, controller.signal).catch(() => {});
 		};
 		update();
