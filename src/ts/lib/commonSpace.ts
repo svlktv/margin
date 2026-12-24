@@ -11,12 +11,16 @@ interface SpaceInvite {
 
 interface TeamSpace {
 	owner: boolean;
+	additional?: SpaceInvite[];
 	space?: SpaceInvite;
 }
 
 const endpoint = '/common-space';
 const storageKey = (accountId: string) => 'margin-common-space:' + accountId;
-export const isCommonSpace = (spaceId: string) => hostedWeb && !!spaceId && (localStorage.getItem(storageKey(S.Auth.account?.id)) === spaceId);
+const additionalKey = (accountId: string) => storageKey(accountId) + ':additional';
+export const isPrimarySpace = (spaceId: string) => hostedWeb && !!spaceId && (localStorage.getItem(storageKey(S.Auth.account?.id)) === spaceId);
+export const isCommonSpace = (spaceId: string) => isPrimarySpace(spaceId) ||
+	(hostedWeb && !!spaceId && (localStorage.getItem(additionalKey(S.Auth.account?.id)) || '').split(',').includes(spaceId));
 
 function command (accountId: string, send: (callback: (message: any) => void) => void): Promise<any> {
 	return new Promise((resolve, reject) => {
@@ -28,12 +32,12 @@ function command (accountId: string, send: (callback: (message: any) => void) =>
 	});
 }
 
-async function provision (accountId: string, space?: SpaceInvite) {
-	const key = storageKey(accountId);
+async function provision (accountId: string, space?: SpaceInvite, name?: string) {
+	const key = name ? storageKey(accountId) + ':pending:' + name : storageKey(accountId);
 	let spaceId = space?.spaceId || localStorage.getItem(key);
 	if (!spaceId) {
 		const details = {
-			name: translate('marginCommonSpace'),
+			name: name || translate('marginCommonSpace'),
 			iconOption: 1,
 			spaceAccessType: I.SpaceAccessType.Private,
 			homepage: I.HomePredefinedId.Widget,
@@ -52,22 +56,56 @@ async function provision (accountId: string, space?: SpaceInvite) {
 	const { inviteCid, inviteKey } = automatic ? current : await command(accountId, done =>
 		C.SpaceInviteGenerate(spaceId, I.InviteType.WithoutApprove, I.ParticipantPermissions.Reader, false, done));
 	if ((space?.inviteCid === inviteCid) && (space?.inviteKey === inviteKey)) return;
-	const result = await requestTeamDesk(accountId, { path: endpoint, method: 'POST', body: { spaceId, inviteCid, inviteKey } });
+	const result = await requestTeamDesk(accountId, { path: name ? '/common-spaces' : endpoint, method: 'POST', body: { spaceId, inviteCid, inviteKey } });
 	if (result.status !== 200) throw new Error('registration');
+	if (name) {
+		localStorage.removeItem(key);
+		const previous = localStorage.getItem(additionalKey(accountId));
+		localStorage.setItem(additionalKey(accountId), [ previous, spaceId ].filter(Boolean).join(','));
+	};
 }
 
-async function reconcile (accountId: string) {
-	const { data } = await requestTeamDesk<TeamSpace>(accountId, { path: endpoint });
-	if (!data || (S.Auth.account?.id !== accountId)) return;
-	const { owner, space } = data;
-	if (space) localStorage.setItem(storageKey(accountId), space.spaceId);
-	if (owner) return provision(accountId, space);
-	if (!space) return;
-	const { spaceId, inviteCid, inviteKey } = space;
+async function join (accountId: string, { spaceId, inviteCid, inviteKey }: SpaceInvite) {
 	const view = U.Space.getSpaceviewBySpaceId(spaceId);
 	if (view?.isAccountActive || view?.isAccountJoining || view?.isAccountLoading) return;
 	const network = S.Auth.account.info.networkId;
 	await command(accountId, done => C.SpaceJoin(network, spaceId, inviteCid, inviteKey, done));
+}
+
+async function registry (accountId: string) {
+	const { data } = await requestTeamDesk<TeamSpace>(accountId, { path: endpoint });
+	if (!data || (S.Auth.account?.id !== accountId)) throw new Error('registry');
+	if (data.space) localStorage.setItem(storageKey(accountId), data.space.spaceId);
+	localStorage.setItem(additionalKey(accountId), (data.additional || []).map(item => item.spaceId).join(','));
+	return data;
+}
+
+async function reconcile (accountId: string) {
+	const { owner, space, additional = [] } = await registry(accountId);
+	if (owner) return provision(accountId, space);
+	for (const invite of [ space, ...additional ]) {
+		if (invite) await join(accountId, invite).catch(() => {});
+	};
+}
+
+export async function teamSpaces (accountId: string) {
+	const { owner, space, additional = [] } = await registry(accountId);
+	return owner && space ? [ space, ...additional ].map(item => item.spaceId) : [];
+}
+
+export async function createTeamSpace (accountId: string, name: string) {
+	const create = async () => {
+		if (!(await teamSpaces(accountId)).length) throw new Error('owner');
+		await provision(accountId, undefined, name);
+		return teamSpaces(accountId);
+	};
+	return navigator.locks ? navigator.locks.request(storageKey(accountId), create) : create();
+}
+
+export async function teamPermission (accountId: string, spaceId: string, value?: I.ParticipantPermissions) {
+	if (value !== undefined) await command(accountId, done => C.SpaceInviteChange(spaceId, value, done));
+	const invite = await command(accountId, done => C.SpaceInviteGetCurrent(spaceId, done));
+	return invite.permissions as I.ParticipantPermissions;
 }
 
 export function useCommonSpace (accountId: string) {

@@ -149,6 +149,16 @@ html.bodyAuthSelect {
 	.path {
 		.name { @include text-overflow-nw; color: var(--color-text-secondary); }
 	}
+	.side.center:has(.path .readerAccess) { container: readerPath / inline-size; min-width: 0; }
+	.path:has(.readerAccess) { width: fit-content; max-width: 100%; }
+	.path .readerAccess { flex: none; }
+	@container readerPath (max-width: 160px) {
+		.path:has(.readerAccess) > :not(.readerAccess) { display: none; }
+		.path:has(.readerAccess) { padding-inline: 0; }
+	}
+	@container readerPath (max-width: 104px) {
+		.path:has(.readerAccess) { display: none; }
+	}
 	.path:hover { border-color: var(--color-shape-secondary); }
 }
 

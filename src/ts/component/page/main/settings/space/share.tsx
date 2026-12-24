@@ -1,8 +1,84 @@
-import { isCommonSpace } from 'Lib/commonSpace';
+import { isCommonSpace, teamSpaces, teamPermission, createTeamSpace } from 'Lib/commonSpace';
 import React, { forwardRef, useState, useRef, useEffect } from 'react';
 import { Title, Label, Icon, Button, Switch, Filter, Error, UpsellBanner } from 'Component';
 import Members from './share/members';
 import * as I from 'Interface';
+
+const TeamSpaces = ({ space }: { space: string }) => {
+	const accountId = S.Auth.account.id;
+	const [ ids, setIds ] = useState<string[]>([]);
+	const [ name, setName ] = useState('');
+	const [ pending, setPending ] = useState(false);
+	const [ failed, setFailed ] = useState(false);
+	const [ permissions, setPermissions ] = useState<Record<string, I.ParticipantPermissions>>({});
+
+	useEffect(() => {
+		let active = true;
+		teamSpaces(accountId).then(list => { if (active) setIds(list); }).catch(() => setFailed(true));
+		return () => { active = false; };
+	}, [ accountId ]);
+
+	useEffect(() => {
+		let active = true;
+		ids.slice(1).forEach(id => {
+			teamPermission(accountId, id).then(value => {
+				if (active) setPermissions(previous => ({ ...previous, [id]: value }));
+			}).catch(() => { if (active) setFailed(true); });
+		});
+		return () => { active = false; };
+	}, [ ids ]);
+
+	const run = async (action: () => Promise<void>) => {
+		if (pending) return;
+		setPending(true);
+		setFailed(false);
+		try {
+			await action();
+		} catch {
+			setFailed(true);
+		} finally {
+			setPending(false);
+		};
+	};
+
+	if (!ids.includes(space)) return null;
+	return <div className="marginDeskSettings teamSpaces">
+		<h2>{translate('marginTeamSpaces')}</h2>
+		<p>{translate('marginTeamDefaults')}</p>
+		{ids.map((id, index) => {
+			const title = U.Space.getSpaceviewBySpaceId(id)?.name || translate('marginCommonSpace');
+			return <div key={id} className="deskDirection">
+				<strong>{title}</strong>
+				{!index ? <span>{translate('marginTeamReader')}</span> :
+					<select aria-label={title} disabled={pending || (permissions[id] === undefined)} value={permissions[id] ?? ''}
+						onChange={event => {
+							const role = Number(event.target.value);
+							void run(async () => {
+								const updated = await teamPermission(accountId, id, role);
+								setPermissions(previous => ({ ...previous, [id]: updated }));
+							});
+						}}>
+						<option value="" disabled>…</option>
+						<option value={I.ParticipantPermissions.Reader}>{translate('marginTeamReader')}</option>
+						<option value={I.ParticipantPermissions.Writer}>{translate('marginTeamWriter')}</option>
+					</select>}
+			</div>;
+		})}
+		<form className="deskUserForm" onSubmit={event => {
+			event.preventDefault();
+			if (!name.trim()) return;
+			void run(async () => {
+				setIds(await createTeamSpace(accountId, name.trim()));
+				setName('');
+			});
+		}}>
+			<input required maxLength={64} value={name} disabled={pending} placeholder={translate('marginTeamName')}
+				aria-label={translate('marginTeamName')} onChange={event => setName(event.target.value)} />
+			<button type="submit" className="button black size28" disabled={!name.trim() || pending}>{translate('marginTeamCreate')}</button>
+		</form>
+		{failed ? <div className="deskError" role="alert">{translate('marginTeamError')}</div> : null}
+	</div>;
+};
 
 const PageMainSettingsSpaceShare = forwardRef<I.PageRef, I.PageSettingsComponent>((props, ref) => {
 
@@ -212,6 +288,7 @@ const PageMainSettingsSpaceShare = forwardRef<I.PageRef, I.PageSettingsComponent
 				)}
 			</div>
 
+			{common ? <TeamSpaces key={space} space={space} /> : null}
 			{common ? <Label className="description" text={translate('marginCommonSpaceRoles')} /> : null}
 			{canManageInvite ? (
 				<div id="sectionInvite" className="section sectionInvite">

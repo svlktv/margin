@@ -1,4 +1,4 @@
-import { isCommonSpace } from 'Lib/commonSpace';
+import { isCommonSpace, isPrimarySpace } from 'Lib/commonSpace';
 import * as I from 'Interface';
 import { apiKeyCreateError } from 'Lib/apiKey';
 import { isValidLinkGrant } from 'Lib/linkApprovalGrant';
@@ -1890,7 +1890,7 @@ export const SpaceInviteGenerate = (spaceId: string, inviteType?: I.InviteType, 
 };
 
 export const SpaceInviteChange = (spaceId: string, permissions: I.ParticipantPermissions, callBack?: (message: any) => void) => {
-	if (isCommonSpace(spaceId)) {
+	if (isPrimarySpace(spaceId)) {
 		callBack?.({ error: { code: 1, description: translate('marginCommonSpaceHint') } });
 		return;
 	};

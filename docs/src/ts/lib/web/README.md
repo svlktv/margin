@@ -86,3 +86,7 @@ In web mode, file uploads work via the dev server middleware:
 - Some Electron-specific features are mocked/no-op
 - File system operations go through temp directory proxy
 - No native OS integrations (tray, menu bar, etc.)
+
+### Общие пространства
+
+Владелец команды регистрирует основное пространство через `/common-space`, дополнительные через `/common-spaces`. Клиенты получают обе группы через GET `/common-space`. В локальном списке хранятся только идентификаторы. Права новых участников задаёт приглашение Heart, индивидуальные права меняются в списке участников. Назначения в Service Desk хранятся отдельно в `/queues`.

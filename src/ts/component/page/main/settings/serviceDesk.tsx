@@ -4,7 +4,64 @@ import { hostedWeb } from 'Lib/web/hosted';
 import { deskSpaces } from '../../../serviceDesk/documents';
 import DeskConnection from '../../../serviceDesk/connection';
 import { alertsEnabled, setDeskAlerts, callDesk, disconnectDesk, useDeskSession } from 'Lib/serviceDesk';
-import { deskRoles, type DeskAccess, type DeskRole, type DeskUser } from 'Lib/serviceDeskProtocol';
+import { deskRoles, type DeskQueue, type DeskAccess, type DeskRole, type DeskUser } from 'Lib/serviceDeskProtocol';
+
+const Directions = ({ accountId, users }: { accountId: string; users: DeskUser[] }) => {
+	const [ queues, setQueues ] = useState<DeskQueue[]>([]);
+	const [ draft, setDraft ] = useState<DeskQueue>(null);
+	const [ pending, setPending ] = useState(false);
+	const [ error, setError ] = useState('');
+	const staff = users.filter(user => user.active && (user.role !== 'employee'));
+
+	useEffect(() => {
+		const controller = new AbortController();
+		callDesk<DeskQueue[]>(accountId, { path: '/queues' }, controller.signal)
+			.then(reply => setQueues(reply.data))
+			.catch(error => { if (!controller.signal.aborted) setError(error.message); });
+		return () => controller.abort();
+	}, [ accountId, users ]);
+
+	const save = async (event: React.FormEvent) => {
+		event.preventDefault();
+		if (pending || !draft.name.trim()) return;
+		setPending(true);
+		setError('');
+		try {
+			const { data } = await callDesk<DeskQueue>(accountId, { path: '/queues', method: 'POST', body: draft });
+			setQueues(list => draft.id ? list.map(item => item.id === data.id ? data : item) : [ ...list, data ]);
+			setDraft(null);
+		} catch (error) {
+			setError(error.status === 409 ? translate('marginDeskQueueConflict') : error.message);
+		} finally {
+			setPending(false);
+		};
+	};
+	return <>
+		<h2>{translate('marginDeskDirections')}</h2>
+		<p>{translate('marginDeskDirectionsHint')}</p>
+		{queues.map(item => <div key={item.id} className="deskDirection">
+			<div className="deskIdentity">
+				<strong>{item.name}</strong>
+				<small>{item.active ? staff.find(user => user.id === item.assignee)?.name || translate('marginDeskManual') : translate('marginDeskArchived')}</small>
+			</div>
+			<button type="button" className="button blank size28" disabled={!!draft} onClick={() => setDraft(item)}>{translate('commonEdit')}</button>
+		</div>)}
+		{draft ? <form className="deskUserForm deskDirectionForm" onSubmit={save}>
+			<input autoFocus required maxLength={64} aria-label={translate('marginDeskDirection')} placeholder={translate('marginDeskDirectionName')}
+				value={draft.name} disabled={pending} onChange={event => setDraft({ ...draft, name: event.target.value })} />
+			<select aria-label={translate('marginDeskAssignee')} value={draft.assignee || ''} disabled={pending}
+				onChange={event => setDraft({ ...draft, assignee: event.target.value || null })}>
+				<option value="">{translate('marginDeskManual')}</option>
+				{staff.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
+			</select>
+			{draft.id ? <label><input type="checkbox" checked={draft.active} disabled={pending}
+				onChange={event => setDraft({ ...draft, active: event.target.checked })} /> {translate('marginDeskAccept')}</label> : null}
+			<button type="submit" className="button black size28" disabled={pending || !draft.name.trim()}>{translate('commonSave')}</button>
+			<button type="button" className="button blank size28" disabled={pending} onClick={() => { setDraft(null); setError(''); }}>{translate('commonCancel')}</button>
+		</form> : <button type="button" className="button blank size28" onClick={() => setDraft({ id: undefined, active: true, name: '' })}>{translate('marginDeskAddDirection')}</button>}
+		{error ? <div className="deskError" role="alert">{error}</div> : null}
+	</>;
+};
 
 const DeskUsers = ({ accountId, currentUser }: { accountId: string; currentUser: DeskUser }) => {
 	const [ users, setUsers ] = useState<DeskUser[]>([]);
@@ -56,6 +113,7 @@ const DeskUsers = ({ accountId, currentUser }: { accountId: string; currentUser:
 
 	return (
 		<div className="marginDeskUsers">
+			<Directions accountId={accountId} users={users} />
 			<h2>{translate('marginDeskLibrary')}</h2>
 			<p>{translate('marginDeskLibraryHint')}</p>
 			<div className="deskUserForm">

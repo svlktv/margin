@@ -673,11 +673,51 @@ async fn common_space_is_shared_before_desk_onboarding_and_survives_restart() {
     member(&app, "member1", "POST", path, space.clone(), 200).await;
     let mut other = space.clone();
     other["spaceId"] = json!("other");
-    member(&app, "member1", "POST", path, other, 409).await;
+    member(&app, "member1", "POST", path, other.clone(), 409).await;
+    member(
+        &app,
+        "member2",
+        "POST",
+        "/common-spaces",
+        other.clone(),
+        403,
+    )
+    .await;
+    member(
+        &app,
+        "member1",
+        "POST",
+        "/common-spaces",
+        space.clone(),
+        409,
+    )
+    .await;
+    member(
+        &app,
+        "member1",
+        "POST",
+        "/common-spaces",
+        other.clone(),
+        200,
+    )
+    .await;
+    other["inviteCid"] = json!("rotated");
+    member(
+        &app,
+        "member1",
+        "POST",
+        "/common-spaces",
+        other.clone(),
+        200,
+    )
+    .await;
     drop(app);
     let app = open();
     let result = member(&app, "member125", "GET", path, Value::Null, 200).await;
-    assert_eq!(result, json!({"owner":false,"space":space}));
+    assert_eq!(
+        result,
+        json!({"owner":false,"space":space,"additional":[other]})
+    );
     let user = member(
         &app,
         "member2",
@@ -707,4 +747,102 @@ fn inline_document_ranges_use_utf16_and_valid_targets() {
     assert!(super::validate_content(&documents, &parts, "other").is_err());
     parts[0].marks[0].range.to = 4;
     assert!(super::validate_content(&documents, &parts, text).is_err());
+}
+
+#[tokio::test]
+async fn routing_preserves_ticket_visibility_and_survives_staff_changes() {
+    let dir = TempDir::new().unwrap();
+    let service = app(&dir);
+    let (staff, agent) = user(&service, "Support", "specialist").await;
+    let (customer, employee) = user(&service, "Employee", "employee").await;
+    let (_, other) = user(&service, "Another", "employee").await;
+    let input = json!({"name":"IT","active":true,"assignee":staff});
+    assert_eq!(
+        request(&service, "POST", "/queues", &agent, input.clone())
+            .await
+            .0,
+        403
+    );
+    let mut invalid = input.clone();
+    invalid["assignee"] = json!(customer);
+    assert_eq!(
+        request(&service, "POST", "/queues", ADMIN, invalid).await.0,
+        422
+    );
+    let (_, result) = request(&service, "POST", "/queues", ADMIN, input.clone()).await;
+    let mut queue = result["data"].clone();
+    let id = queue["id"].as_str().unwrap().to_string();
+    assert_eq!(
+        request(&service, "POST", "/queues", ADMIN, input).await.0,
+        409
+    );
+    let body = json!({"title":"VPN","description":"Help","queueId":id});
+    let (status, ticket) = request(&service, "POST", "/tickets", &employee, body.clone()).await;
+    assert_eq!(status, 201);
+    assert_eq!(ticket["data"]["assignee"], staff);
+    let path = format!("/tickets?queue={id}");
+    for (key, count) in [(&other, 0), (&agent, 1), (&employee, 1)] {
+        assert_eq!(
+            request(&service, "GET", &path, key, Value::Null).await.1["data"]
+                .as_array()
+                .unwrap()
+                .len(),
+            count
+        );
+    }
+    assert!(
+        request(&service, "GET", "/queues", &employee, Value::Null)
+            .await
+            .1["data"][0]
+            .get("assignee")
+            .is_none()
+    );
+    assert_eq!(
+        request(
+            &service,
+            "PATCH",
+            &format!("/users/{staff}"),
+            ADMIN,
+            json!({"role":"employee"})
+        )
+        .await
+        .0,
+        200
+    );
+    assert!(
+        request(&service, "POST", "/tickets", &employee, body.clone())
+            .await
+            .1["data"]["assignee"]
+            .is_null()
+    );
+    assert_eq!(
+        request(&service, "POST", "/queues", ADMIN, queue).await.0,
+        409
+    );
+    queue = request(&service, "GET", "/queues", ADMIN, Value::Null)
+        .await
+        .1["data"][0]
+        .clone();
+    queue["active"] = json!(false);
+    assert_eq!(
+        request(&service, "POST", "/queues", ADMIN, queue).await.0,
+        200
+    );
+    drop(service);
+    let service = app(&dir);
+    assert_eq!(
+        request(&service, "POST", "/tickets", &employee, body)
+            .await
+            .0,
+        422
+    );
+    assert_eq!(
+        request(&service, "GET", &path, &employee, Value::Null)
+            .await
+            .1["data"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
 }

@@ -1502,7 +1502,7 @@ class Action {
 		};
 
 		if (route) {
-			object._routeParam_.additional.push({ route });
+			object._routeParam_.additional.push({ key: 'route', value: route });
 		};
 
 		U.Object.openRoute(object, param);

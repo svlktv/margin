@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="162" height="40" viewBox="0 0 162 40" role="img" aria-label="Service Desk">
+  <rect x=".5" y=".5" width="161" height="39" rx="11" fill="#F2F0FF" stroke="#DDD8F6"/>
+  <path d="M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4ZM14 5v3m0 3v2m0 3v3" transform="translate(15 10) scale(.83)" fill="none" stroke="#423873" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+  <text x="43" y="25" fill="#423873" font-family="Arial, sans-serif" font-weight="bold" font-size="15">Service Desk</text>
+</svg>

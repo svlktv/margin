@@ -23,7 +23,9 @@ export interface DeskReply {
 export interface DeskEvent {
 	actor: DeskPerson; createdAt: number; status?: DeskStatus; assignee?: string; priority?: DeskPriority;
 }
+export interface DeskQueue { id: string; name: string; active: boolean; revision?: number; assignee?: string }
 export interface DeskSummary {
+	queueId?: string;
 	id: number; title: string; status: DeskStatus; priority: DeskPriority;
 	author: DeskPerson; assignee: string | null; updatedAt: number;
 }
@@ -66,7 +68,7 @@ export function requestTeamDesk<T> (accountId: string, request: DeskRequest, sig
 async function sendDesk<T> (origin: string, headers: Record<string, string>, credentials: RequestCredentials,
 	request: DeskRequest, signal: AbortSignal | undefined, transport: typeof fetch): Promise<DeskResponse<T>> {
 	const [ pathname ] = request.path.split('?');
-	if (!/^\/(?:me|session|common-space|members|library|staff|tickets(?:\/\d+(?:\/(?:replies|participants))?)?|users(?:\/[a-f0-9-]+(?:\/access-key)?)?|notifications(?:\/\d+)?)$/.test(pathname)) {
+	if (!/^\/(?:me|session|common-spaces?|queues|members|library|staff|tickets(?:\/\d+(?:\/(?:replies|participants))?)?|users(?:\/[a-f0-9-]+(?:\/access-key)?)?|notifications(?:\/\d+)?)$/.test(pathname)) {
 		throw new Error('path');
 	};
 	if (request.method && ![ 'GET', 'POST', 'PATCH' ].includes(request.method)) throw new Error('method');

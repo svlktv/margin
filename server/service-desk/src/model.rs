@@ -129,6 +129,8 @@ pub struct Event {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Ticket {
+    #[serde(default)]
+    pub queue_id: Option<String>,
     pub id: u64,
     pub revision: u64,
     pub title: String,
@@ -174,7 +176,7 @@ impl Ticket {
             .filter(|reply| user.role.staff() || !reply.internal)
             .collect::<Vec<_>>();
         serde_json::json!({
-            "id": self.id, "revision": user.role.staff().then_some(self.revision), "title": self.title,
+            "id": self.id, "queueId": self.queue_id, "revision": user.role.staff().then_some(self.revision), "title": self.title,
             "participants": self.participants, "description": self.description, "documents": self.documents, "parts": self.parts, "status": self.status, "priority": self.priority,
             "author": self.author, "assignee": self.assignee, "createdAt": self.created_at,
             "updatedAt": self.visible_updated_at(user), "replies": visible, "events": self.events,
@@ -184,7 +186,7 @@ impl Ticket {
 
     pub fn summary(&self, user: &User) -> serde_json::Value {
         serde_json::json!({
-            "id": self.id, "title": self.title, "status": self.status, "priority": self.priority,
+            "id": self.id, "queueId": self.queue_id, "title": self.title, "status": self.status, "priority": self.priority,
             "author": self.author, "assignee": self.assignee,
             "updatedAt": self.visible_updated_at(user)
         })
@@ -242,6 +244,10 @@ impl Notice {
 
 #[derive(Default, Deserialize, Serialize)]
 pub struct Data {
+    #[serde(default)]
+    pub queues: BTreeMap<String, super::queues::Queue>,
+    #[serde(default)]
+    pub additional_spaces: BTreeMap<String, super::team::CommonSpace>,
     #[serde(default)]
     pub common_space: Option<super::team::CommonSpace>,
     #[serde(default)]

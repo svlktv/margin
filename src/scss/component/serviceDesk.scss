@@ -112,7 +112,8 @@ $transition: 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 	.deskRowMeta { grid-column: 1 / -1; display: flex; align-items: center; gap: 0 8px; min-width: 0; white-space: nowrap; }
 	.deskRowMeta > * { flex: none; }
 	.deskRowMeta > .deskPriority { min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
-	.deskRowMeta > .deskOwner { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+	.deskRowMeta > .deskRowDirection { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+	.deskRowMeta > .deskOwner { flex: none; min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
 	.deskMore { margin: 8px 4px 0; }
 
 	.deskPriority { font-weight: 500; }
@@ -293,6 +294,12 @@ html.platformMac.isSingleTab:not(.isFullScreen) .pageFlex:not(.withSidebarTotalL
 	p { @include text(common); margin: 4px 0; color: var(--color-text-secondary); }
 	details { margin: 6px 0; }
 	summary { color: var(--color-text-secondary); }
+	.deskDirection { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--color-shape-secondary); }
+	.deskDirection strong { overflow-wrap: anywhere; font-weight: 500; }
+	.deskDirectionForm > input, .deskDirectionForm > select, &.teamSpaces input { flex: 1 1 160px; max-width: 100%; }
+	.deskDirectionForm label { flex-basis: 100%; }
+	.deskDirectionForm input[type="checkbox"] { appearance: auto; vertical-align: middle; }
+	&.teamSpaces { margin-bottom: 24px; }
 	.deskUserForm { margin: 12px 0; }
 	.deskUserForm input[type="search"], .deskUserForm select:only-child { width: 100%; }
 	.deskUserForm input[type="search"] { background: var(--color-shape-highlight-light); border-color: transparent; }

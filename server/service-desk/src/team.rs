@@ -296,7 +296,8 @@ pub(super) async fn common_space(State(store): State<App>, headers: HeaderMap) -
         store.read_owned(|data| {
             ok(json!({
                 "owner": store.team_admin.as_ref() == Some(&login),
-                "space": data.common_space
+                "space": data.common_space,
+                "additional": data.additional_spaces.values().collect::<Vec<_>>()
             }))
         })
     })
@@ -307,6 +308,7 @@ pub(super) async fn common_space(State(store): State<App>, headers: HeaderMap) -
 pub(super) async fn register_space(
     State(store): State<App>,
     headers: HeaderMap,
+    uri: axum::extract::OriginalUri,
     Json(input): Json<CommonSpace>,
 ) -> JsonResult {
     let Identity::Member { login, .. } = Identity::from_headers(&store, &headers)? else {
@@ -323,6 +325,17 @@ pub(super) async fn register_space(
     }
     tokio::task::spawn_blocking(move || {
         store.write(|data| {
+            if uri.path().ends_with("/common-spaces") {
+                if data
+                    .common_space
+                    .as_ref()
+                    .is_none_or(|space| space.space_id == input.space_id)
+                {
+                    return Err(Fault::conflict());
+                }
+                data.additional_spaces.insert(input.space_id.clone(), input);
+                return ok(json!(true));
+            }
             if let Some(current) = &data.common_space {
                 if current.space_id != input.space_id {
                     return Err(Fault::conflict());

@@ -1,4 +1,5 @@
 mod model;
+mod queues;
 mod store;
 mod team;
 #[cfg(test)]
@@ -134,6 +135,7 @@ async fn me(State(store): State<App>, headers: HeaderMap) -> JsonResult {
 
 #[derive(Deserialize)]
 struct TicketQuery {
+    queue: Option<String>,
     before: Option<u64>,
     limit: Option<usize>,
     status: Option<Status>,
@@ -159,6 +161,12 @@ async fn tickets(
             .rev()
             .map(|(_, ticket)| ticket)
             .filter(|ticket| ticket.readable(&user))
+            .filter(|ticket| {
+                query
+                    .queue
+                    .as_deref()
+                    .is_none_or(|id| ticket.queue_id.as_deref().unwrap_or("general") == id)
+            })
             .filter(|ticket| {
                 !query.unassigned.unwrap_or_default()
                     || (ticket.assignee.is_none()
@@ -203,6 +211,8 @@ async fn tickets(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct NewTicket {
+    #[serde(rename = "queueId")]
+    queue_id: Option<String>,
     title: String,
     description: String,
     #[serde(default)]
@@ -224,7 +234,18 @@ async fn create_ticket(
     run(store, headers, true, move |data, user| {
         let id = data.tickets.last_key_value().map_or(1, |(id, _)| id + 1);
         let created_at = now();
+        let assignee = match &input.queue_id {
+            None => None,
+            Some(key) => data
+                .queues
+                .get(key)
+                .filter(|q| q.active)
+                .ok_or_else(Fault::invalid)?
+                .assignee
+                .clone(),
+        };
         let ticket = Ticket {
+            queue_id: input.queue_id,
             id,
             revision: 1,
             title,
@@ -234,7 +255,7 @@ async fn create_ticket(
             priority: input.priority,
             status: Status::WaitingSupport,
             author: user.clone(),
-            assignee: None,
+            assignee: assignee.clone(),
             created_at,
             updated_at: created_at,
             participants: BTreeSet::new(),
@@ -243,7 +264,11 @@ async fn create_ticket(
         };
         let view = ticket.view(&user);
         data.tickets.insert(id, ticket);
-        data.notify(id, data.team(&user.id), NoticeKind::NewTicket);
+        match assignee {
+            Some(target) if target != user.id => data.notify(id, [target], NoticeKind::Assigned),
+            None => data.notify(id, data.team(&user.id), NoticeKind::NewTicket),
+            _ => {}
+        }
         Ok((
             StatusCode::CREATED,
             [(
@@ -655,6 +680,14 @@ async fn patch_user(
         account.user.active = active;
         let updated = account.user.clone();
         if !active || !role.staff() {
+            for queue in data
+                .queues
+                .values_mut()
+                .filter(|q| q.assignee.as_ref() == Some(&id))
+            {
+                queue.assignee = None;
+                queue.revision += 1;
+            }
             let mut available = Vec::new();
             for ticket in data
                 .tickets
@@ -791,6 +824,7 @@ fn router(store: App, origins: Vec<HeaderValue>) -> Router {
                 "/common-space",
                 get(team::common_space).post(team::register_space),
             )
+            .route("/common-spaces", post(team::register_space))
             .route("/users", get(users))
     } else {
         Router::new()
@@ -798,6 +832,7 @@ fn router(store: App, origins: Vec<HeaderValue>) -> Router {
             .route("/users/{id}/access-key", post(rotate_key))
     };
     let api = accounts
+        .route("/queues", get(queues::list).post(queues::save))
         .route("/library", patch(team::library))
         .route("/members", get(team::members))
         .route("/tickets/{id}/participants", patch(team::participant))
