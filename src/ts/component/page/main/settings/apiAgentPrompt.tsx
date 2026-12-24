@@ -11,7 +11,7 @@ interface Props {
 
 /** The prompt an agent reads to connect on its own (not translated: it is read by the agent) */
 export const agentPrompt = (listenAddr: string): string => {
-	return `Read ${J.Url.agentSkill} and use it to connect to Anytype on this computer (Local API at http://${listenAddr}).`;
+	return `Read ${J.Url.agentSkill} and use it to connect to Margin on this computer (Local API at http://${listenAddr}).`;
 };
 
 /** The address the API listens on, when the bind succeeded on a valid port */

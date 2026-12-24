@@ -27,16 +27,6 @@
 		file_server
 	}
 
-	@desk path /api/service-desk/v1/*
-	handle @desk {
-		request_body {
-			max_size 65536
-		}
-		reverse_proxy service-desk:8790 {
-			header_up -Authorization
-		}
-	}
-
 	handle {
 		route {
 			basic_auth argon2id "Margin" {
@@ -48,10 +38,41 @@
 				member3 member3
 				member4 member4
 				member5 member5
+				member6 member6
+				member7 member7
+				member8 member8
+				member9 member9
+				member10 member10
+				member11 member11
+				member12 member12
+				member13 member13
+				member14 member14
+				member15 member15
+				member16 member16
+				member17 member17
+				member18 member18
+				member19 member19
+				member20 member20
 				default unassigned
 			}
 			@unassigned expression `{worker} == "unassigned"`
 			respond @unassigned 403
+
+			@desk {
+				path /api/service-desk/v1/*
+				header X-Margin-Account *
+				header Sec-Fetch-Site same-origin
+			}
+			handle @desk {
+				request_body {
+					max_size 65536
+				}
+				reverse_proxy service-desk:8790 {
+					header_up -Authorization
+					header_up -X-Margin-Desk-Key
+					header_up X-Margin-Member {http.auth.user.id}
+				}
+			}
 
 			@blocked path /rpc/anytype.ClientCommands/AppShutdown /rpc/anytype.ClientCommands/AccountChangeJsonApiAddr
 			respond @blocked 403

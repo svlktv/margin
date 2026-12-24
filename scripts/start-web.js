@@ -260,7 +260,7 @@ process.on('exit', cleanup);
 
 async function main() {
 	try {
-		console.log('[Web] Anytype Web Mode');
+		console.log('[Web] Margin Web Mode');
 		console.log('[Web] ==================');
 
 		const serverAddress = await startHelper();

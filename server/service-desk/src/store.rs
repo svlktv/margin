@@ -7,7 +7,10 @@ use crate::{Fault, model::Data};
 // Each edit commits the ticket, history and corresponding notifications together.
 const DESK: TableDefinition<&str, &[u8]> = TableDefinition::new("desk_v1");
 
-pub struct Store(Database);
+pub struct Store {
+    db: Database,
+    pub team_admin: Option<String>,
+}
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
@@ -15,17 +18,20 @@ impl Store {
         let tx = db.begin_write()?;
         tx.open_table(DESK)?;
         tx.commit()?;
-        Ok(Self(db))
+        Ok(Self {
+            db,
+            team_admin: None,
+        })
     }
 
     pub fn read_owned<T>(&self, action: impl FnOnce(Data) -> Result<T, Fault>) -> Result<T, Fault> {
-        let tx = self.0.begin_read().map_err(Fault::database)?;
+        let tx = self.db.begin_read().map_err(Fault::database)?;
         let table = tx.open_table(DESK).map_err(Fault::database)?;
         action(load(&table)?)
     }
 
     pub fn write<T>(&self, action: impl FnOnce(&mut Data) -> Result<T, Fault>) -> Result<T, Fault> {
-        let tx = self.0.begin_write().map_err(Fault::database)?;
+        let tx = self.db.begin_write().map_err(Fault::database)?;
         let result = {
             let mut table = tx.open_table(DESK).map_err(Fault::database)?;
             let mut data = load(&table)?;

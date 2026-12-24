@@ -8,16 +8,10 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
-      MARGIN_DESK_ORIGINS: ${MARGIN_DESK_ORIGINS:-http://tauri.localhost}
-      MARGIN_DESK_ADMIN_KEY_FILE: /config/admin-key
+      MARGIN_DESK_TEAM_ADMIN: ${MARGIN_DESK_TEAM_ADMIN:?Choose the first admin login e.g. member1}
+      MARGIN_DESK_LINKS: ${MARGIN_DESK_LINKS:-}
     volumes:
       - desk-data:/data
-      - type: bind
-        source: ${MARGIN_DESK_ADMIN_KEY_FILE:?Set the path to the initial Service Desk key}
-        target: /config/admin-key
-        read_only: true
-        bind:
-          create_host_path: false
     networks: [desk]
 
 networks:

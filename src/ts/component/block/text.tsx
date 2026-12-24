@@ -1965,9 +1965,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 			{carriages.map(it => (
 				<div key={it.id} className="presenceCursor" style={{ color: it.color }}>
 					{it.selection.map((style, index) => <div key={index} className="presenceSelection" style={style} />)}
-					<div className="presenceCarriage" style={it.caret}>
-						{it.name ? <span className="presenceName">{it.name}</span> : null}
-					</div>
+					<div className="presenceCarriage" style={it.caret} aria-label={it.name} role="img" />
 				</div>
 			))}
 

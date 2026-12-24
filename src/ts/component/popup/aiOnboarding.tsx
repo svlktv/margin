@@ -649,7 +649,7 @@ const PopupAIOnboarding = forwardRef<{}, I.Popup>(({ param = {}, getId, close },
 				<div className="header">
 					<div className="headerContent">
 						<div className="title">
-							{translate('popupAiOnboardingTitle')} <span className="sparkle">✦</span> Anytype AI
+							{translate('popupAiOnboardingTitle')} <span className="sparkle">✦</span> Margin AI
 						</div>
 						<div className="subtitle">
 							{sparkOnboarding.spaceName || translate('popupAiOnboardingDefaultSubtitle')}

@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=Anytype (XWayland)
+Name=Margin (XWayland)
 Comment=Project management and knowledge workspace (XWayland mode)
 Exec=anytype --ozone-platform=x11 %u
 Terminal=false

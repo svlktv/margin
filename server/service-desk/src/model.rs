@@ -32,6 +32,10 @@ pub struct User {
 pub struct Account {
     pub user: User,
     pub digest: String,
+    #[serde(default)]
+    pub login: Option<String>,
+    #[serde(default)]
+    pub profile: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -108,13 +112,28 @@ pub struct Ticket {
     pub assignee: Option<String>,
     pub created_at: u64,
     pub updated_at: u64,
+    #[serde(default)]
+    pub participants: std::collections::BTreeSet<String>,
     pub replies: Vec<Reply>,
     pub events: Vec<Event>,
 }
 
 impl Ticket {
     pub fn readable(&self, user: &User) -> bool {
-        user.role.staff() || self.author.id == user.id
+        user.role.staff() || self.author.id == user.id || self.participants.contains(&user.id)
+    }
+
+    pub fn allowed_statuses(&self, user: &User) -> &'static [Status] {
+        if !user.role.staff() && self.author.id != user.id {
+            return &[];
+        }
+        if self.status == Status::InProgress
+            && user.role.staff()
+            && self.assignee.as_ref() != Some(&user.id)
+        {
+            return &[Status::WaitingSupport];
+        }
+        self.status.transitions(user.role.staff())
     }
 
     pub fn view(&self, user: &User) -> serde_json::Value {
@@ -125,10 +144,10 @@ impl Ticket {
             .collect::<Vec<_>>();
         serde_json::json!({
             "id": self.id, "revision": user.role.staff().then_some(self.revision), "title": self.title,
-            "description": self.description, "status": self.status, "priority": self.priority,
+            "participants": self.participants, "description": self.description, "status": self.status, "priority": self.priority,
             "author": self.author, "assignee": self.assignee, "createdAt": self.created_at,
             "updatedAt": self.visible_updated_at(user), "replies": visible, "events": self.events,
-            "allowedStatuses": self.status.transitions(user.role.staff())
+            "allowedStatuses": self.allowed_statuses(user)
         })
     }
 
@@ -161,6 +180,8 @@ pub enum NoticeKind {
     NewTicket,
     Reply,
     Assigned,
+    Unassigned,
+    Participant,
     StatusChanged,
 }
 
@@ -171,12 +192,18 @@ pub struct Notice {
     pub ticket_id: u64,
     pub recipient: String,
     pub kind: NoticeKind,
+    #[serde(default)]
+    pub status: Option<Status>,
     pub read: bool,
     pub created_at: u64,
 }
 
 #[derive(Default, Deserialize, Serialize)]
 pub struct Data {
+    #[serde(default)]
+    pub common_space: Option<super::team::CommonSpace>,
+    #[serde(default)]
+    pub library_space_id: Option<String>,
     pub accounts: BTreeMap<String, Account>,
     pub tickets: BTreeMap<u64, Ticket>,
     pub notices: Vec<Notice>,
@@ -203,6 +230,7 @@ impl Data {
                     ticket_id,
                     recipient: id,
                     kind,
+                    status: matches!(kind, NoticeKind::StatusChanged).then_some(ticket.status),
                     read: false,
                     created_at: now(),
                 });

@@ -34,7 +34,7 @@ const PageServiceDesk = () => {
 			<header className="deskHeader">
 				<button className="deskIconButton" type="button" aria-label={translate('marginDeskChannels')}
 					onClick={() => sidebar.toggle(I.SidebarPanel.Left)}><Icon name="widget/sidebarToggle" /></button>
-				<Icon name="type/briefcase" /><span>{translate('marginDeskTitle')}</span>
+				<Icon name="type/ticket" /><span>{translate('marginDeskTitle')}</span>
 			</header>
 			<DeskConnection key={accountId} accountId={accountId} />
 		</div>

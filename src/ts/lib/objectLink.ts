@@ -42,3 +42,15 @@ export const getObjectLink = (url: string): string => {
 		return '';
 	};
 };
+
+// Accept only document routes on this deployment. Do not forward arbitrary router parameters.
+export function hostedDocumentLink (url: string, origin: string): string {
+	try {
+		const parsed = new URL(url);
+		if ((parsed.origin !== origin) || ![ 'http:', 'https:' ].includes(parsed.protocol)) return '';
+		const match = parsed.pathname.match(/^\/main\/edit\/([\w.-]+)\/spaceId\/([\w.-]+)\/?$/);
+		return match ? 'anytype://object?objectId=' + match[1] + '&spaceId=' + match[2] : '';
+	} catch {
+		return '';
+	};
+}

@@ -90,7 +90,7 @@
 
 		chrome.contextMenus.create({
 			id: 'webclipper',
-			title: 'Anytype Web Clipper',
+			title: 'Margin Web Clipper',
 			contexts: [ 'selection' ]
 		});
 

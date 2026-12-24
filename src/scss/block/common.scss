@@ -165,15 +165,12 @@
 	.presenceSelection { opacity: 0.18; }
 	.presenceCarriage { width: 2px; margin-left: -1px; }
 
-	.presenceName {
-		display: block; max-width: 11em; padding-inline: 3px; background: var(--color-bg-primary);
-		font-size: 11px; line-height: 16px; font-weight: 500; @include text-overflow-nw;
-	}
-
-	.presenceCarriage > .presenceName { position: absolute; bottom: 100%; inset-inline-start: 0; width: max-content; }
 	.block > .blockPresence {
-		position: absolute; inset-inline-end: 0; top: -8px; z-index: 2; display: flex; gap: 4px; pointer-events: none;
+		position: absolute; inset-inline-end: 0; top: 0; display: flex; gap: 4px; pointer-events: none;
 		color: var(--color-text-secondary);
+	}
+	.block > .blockPresence > .presenceName {
+		width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
 	}
 }
 

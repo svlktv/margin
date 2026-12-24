@@ -518,8 +518,16 @@ const SidebarPageVault = forwardRef<{}, I.SidebarPageComponent>((props, ref) => 
 				ref={mergedRef}
 				id={`item-${item.id}`}
 				className={cn.join(' ')}
-				{...attributes}
-				{...listeners}
+				{...(isPinned ? { ...attributes, ...listeners } : {
+					role: 'button',
+					tabIndex: 0,
+					onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
+						if ((event.target !== event.currentTarget) || ![ 'Enter', ' ' ].includes(event.key)) return;
+						event.preventDefault();
+						event.stopPropagation();
+						if (!event.repeat) onClick(event, item);
+					},
+				})}
 				style={style}
 				onClick={e => onClick(e, item)}
 				onMouseEnter={() => onOver(item)}

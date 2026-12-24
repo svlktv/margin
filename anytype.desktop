@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=Anytype
+Name=Margin
 Comment=Project management and knowledge workspace
 Exec=anytype --ozone-platform-hint=auto %u
 Terminal=false

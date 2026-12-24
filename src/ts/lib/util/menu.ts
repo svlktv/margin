@@ -1,3 +1,4 @@
+import { isCommonSpace } from 'Lib/commonSpace';
 import raf from 'raf';
 import { observable } from 'mobx';
 import { setRange } from 'selection-ranges';
@@ -1022,7 +1023,7 @@ class UtilMenu {
 					];
 				};
 
-				if (canModerate && space.isShared) {
+				if (canModerate && space.isShared && !isCommonSpace(space.targetSpaceId)) {
 					const isDisabled = participants.length > 1;
 					sections.actions.push({
 						id: 'stopSharing',
@@ -1083,7 +1084,7 @@ class UtilMenu {
 					sections.actions.push({ id: 'manage', iconParam: { name: 'common/options' }, name: translate('widgetManageSections') });
 				};
 
-				if (withDelete) {
+				if (withDelete && !isCommonSpace(space.targetSpaceId)) {
 					const iconParam = { name: isOwner ? 'menu/action/remove' : 'menu/action/leave', color: 'destructive' };
 					const name = isOwner ? translate('pageSettingsSpaceDeleteSpace') : translate('commonLeaveSpace');
 

@@ -1713,6 +1713,7 @@ class Keyboard {
 			graph: translate('commonGraph'),
 			navigation: translate('commonFlow'),
 			archive: translate('commonBin'),
+			'service-desk': id ? 'SD-' + id + ' · ' + translate('marginDeskTitle') : translate('marginDeskTitle'),
 		};
 
 		let title = titles[action];

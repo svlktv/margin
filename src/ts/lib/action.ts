@@ -1,3 +1,4 @@
+import { isCommonSpace } from 'Lib/commonSpace';
 
 
 import * as Diff from 'diff';
@@ -917,6 +918,10 @@ class Action {
 	 * @param {function} [callBack] - Optional callback after removal.
 	 */
 	removeSpace (id: string, route: string, forceDelete?: boolean, callBack?: (message: any) => void) {
+		if (isCommonSpace(id)) {
+			Preview.toastShow({ text: translate('marginCommonSpaceHint') });
+			return;
+		};
 		const spaceview = U.Space.getSpaceviewBySpaceId(id);
 
 		if (!spaceview) {

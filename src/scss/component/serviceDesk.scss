@@ -1,10 +1,16 @@
+$transition: 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+@mixin text($size) {
+	font-size: var(--font-size-#{$size}); line-height: var(--line-height-#{$size}); letter-spacing: var(--letter-spacing-#{$size});
+}
+
 .sidebarPage.pageVault > .marginDeskEntry {
 	display: flex; flex: 0 0 34px; align-items: center; gap: 8px; position: relative; z-index: 3;
 	margin: 0 8px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent;
 	color: var(--color-text-primary); font-size: 13px; font-weight: 500; text-align: left; container-type: inline-size;
-	&:hover, &[aria-current="page"] { background: var(--color-shape-highlight-medium); }
+	&:hover { background: var(--color-shape-highlight-light); }
+	&[aria-current="page"] { background: var(--color-shape-highlight-medium); }
 	> .icon { width: 18px; height: 18px; }
-	> .deskBadge { margin-left: auto; }
+	> .deskBadge { margin-left: auto; background: var(--color-system-accent-100); color: var(--color-text-inversion); border-radius: 10px; }
 	> .deskEntryLabel { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }
 @container (max-width: 90px) {
@@ -21,111 +27,227 @@
 	:focus-visible { outline: 2px solid var(--color-system-accent-100); outline-offset: 2px; }
 }
 .marginDesk {
-	display: flex; flex-direction: column; height: 100%; min-width: 0; min-height: 0;
+	display: flex; height: 100%; min-width: 0; min-height: 0; container: desk / inline-size;
 	background: var(--color-bg-primary); color: var(--color-text-primary);
-	> .marginDeskConnection { margin: 56px auto 0; padding: 0 16px; max-width: 420px; width: 100%; }
-	.deskHeader {
-		display: flex; align-items: center; gap: 8px; padding: 0 16px; height: 52px; flex: none;
-		border-bottom: 1px solid var(--color-shape-secondary); font-weight: 600;
+
+	/* Connection screen */
+	&:has(> .deskHeader) { flex-direction: column; }
+	> .marginDeskConnection { margin: auto; padding: 32px 24px; max-width: 440px; overflow: auto; width: 100%; }
+	.deskHeader { @include text(common); display: flex; align-items: center; gap: 6px; padding: 0 12px; height: 52px; flex: none; font-weight: 600; }
+
+	button, input, textarea { font-family: inherit; }
+	button { font-size: inherit; }
+
+	/* Controls */
+	.deskIconButton, .deskQuietButton, .deskSelect {
+		border: 0; background: none; color: var(--color-text-secondary); transition: background $transition, color $transition;
+		&:not(:disabled):hover, &[aria-expanded="true"], &[aria-pressed="true"] { background: var(--color-shape-highlight-medium); color: var(--color-text-primary); }
 	}
-	.deskHeaderRight, .deskActions, .deskComposerRow { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-	.deskColumns { position: relative; flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(238px, 30%) minmax(0, 1fr); }
-	&.withFields .deskColumns { grid-template-columns: minmax(238px, 28%) minmax(0, 1fr) 220px; }
+	.deskIconButton { width: 28px; height: 28px; padding: 0; flex: none; display: inline-grid; place-items: center; border-radius: 50%; }
+	.deskQuietButton { @include text(small); display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; border-radius: 14px; font-weight: 500; }
+	.deskQuietButton .icon { color: inherit; }
+	.deskSelect {
+		@include text(common); display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; min-height: 28px; padding: 0 8px; border-radius: 14px;
+		color: var(--color-text-primary); text-align: left; overflow-wrap: anywhere;
+		> .icon { width: 8px; height: 8px; color: var(--color-text-secondary); }
+	}
+	.button { white-space: nowrap; }
+	.button .icon { margin-right: 4px; color: inherit; }
+	.button.black:disabled:hover { background: var(--color-control-accent); }
+	.button.dark:disabled:hover { background: var(--color-shape-highlight-medium); }
+	.button.blank:disabled:hover { background: none; }
+
+	/* Queue: the same panel as the channel sidebar */
 	.deskQueue, .deskReader { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-	.deskQueue, .deskFields { background: var(--color-shape-highlight-light-solid); }
-	.deskQueue { border-right: 1px solid var(--color-shape-secondary); }
-	.deskQueueControls { display: grid; gap: 8px; padding: 14px 12px 10px; }
-	.deskQueueHead, .deskThreadHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-	.deskQueueHead h2 { font-size: 16px; margin: 0; font-weight: 600; }
-	.deskQueueHead .button, .deskHeaderRight .button { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
-	.deskTabs { display: flex; align-items: center; gap: 4px; }
-	.deskTabs button, .deskIconButton {
-		background: transparent; color: var(--color-text-secondary); border: 0; border-radius: 5px;
-		&:hover, &[aria-pressed="true"] { background: var(--color-shape-highlight-medium); color: var(--color-text-primary); }
+	.deskQueue { flex: 0 0 clamp(280px, 32%, 336px); border-right: 1px solid var(--color-shape-secondary); }
+	.deskReader { flex: 1 1 0; }
+	.deskQueueBar { display: flex; align-items: center; height: 52px; padding: 0 12px; flex: none; }
+	.deskSettings { margin-left: auto; }
+	.deskQueueBody { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: none; padding: 0 12px 24px; }
+	.deskQueueHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 0 0 0 4px; margin-bottom: 8px; }
+	.deskQueueHead h2 { @include text(paragraph); margin: 0; font-weight: 600; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	.deskQueueHead .button { flex: none; }
+
+	.deskViews { display: flex; flex-direction: column; padding: 6px; margin-bottom: 12px; border-radius: 12px; background: var(--color-shape-highlight-light); }
+	.deskViews button {
+		@include text(common); display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 3px 6px; border: 0; border-radius: 6px;
+		background: none; color: var(--color-text-primary); font-weight: 500; text-align: left;
+		&:hover, &[aria-pressed="true"] { background: var(--color-shape-highlight-medium); }
+		> span:not(.deskBadge) { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	}
-	.deskTabs button { padding: 4px 7px; }
-	.deskIconButton { width: 28px; height: 28px; flex: none; display: inline-grid; place-items: center; }
-	.deskBack { display: none; }
-	.deskBack .icon { transform: rotate(180deg); }
+	.deskViews .icon { color: var(--color-text-secondary); }
+	.deskViews button[aria-pressed="true"] .icon { color: var(--color-text-primary); }
+	.deskViews .deskBadge { margin-left: auto; font-weight: 500; }
+
+	.deskFilters { position: sticky; top: 0; z-index: 1; padding-bottom: 4px; background: var(--color-bg-primary); }
 	.deskSearch {
-		display: flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 6px;
-		background: var(--color-bg-primary); color: var(--color-text-secondary); border: 1px solid var(--color-shape-secondary);
-		input { min-width: 0; width: 100%; background: transparent; border: 0; height: 30px; color: var(--color-text-primary); }
+		display: flex; align-items: center; gap: 2px; height: 28px; padding: 0 8px 0 6px; border-radius: 14px;
+		background: var(--color-shape-highlight-light); transition: background $transition;
+		&:hover, &:focus-within { background: var(--color-shape-highlight-medium); }
+		&:focus-within { box-shadow: inset 0 0 0 1px var(--color-shape-primary); }
+		input { @include text(common); flex: 1; min-width: 0; padding: 0; border: 0; background: none; height: 28px; color: var(--color-text-primary); }
+		input::placeholder { color: var(--color-text-secondary); }
 	}
-	.deskList { overflow: auto; flex: 1; padding: 0 8px 8px; }
+	.deskStatusFilter { @include text(small); margin-top: 6px; padding: 0 6px 0 4px; font-weight: 500; color: var(--color-text-secondary); }
+
 	.deskRow {
-		display: grid; text-align: left; width: 100%; min-width: 0; gap: 3px; padding: 9px 7px; color: var(--color-text-primary);
-		background: transparent; border: 0; border-bottom: 1px solid var(--color-shape-secondary);
-		&:hover, &[aria-current="true"] { background: var(--color-shape-highlight-medium); border-radius: 5px; }
-		> strong { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
-		&.isUnread strong { font-weight: 650; color: var(--color-system-accent-100); }
+		display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 8px; width: 100%; padding: 6px 8px; margin-bottom: 2px;
+		border: 0; border-radius: 6px; background: none; color: var(--color-text-primary); text-align: left; transition: background $transition;
+		&:hover, &[aria-current="true"] { background: var(--color-shape-highlight-medium); }
+		> strong { @include text(common); font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+		> time, .deskRowMeta { @include text(small); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+		&.isUnread > strong { font-weight: 600; }
+		&.isUnread > strong::before {
+			content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; vertical-align: middle; background: var(--color-system-accent-100);
+		}
 	}
-	.deskRowMeta, .deskByline, .deskReplyMeta {
-		display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-		color: var(--color-text-secondary); font-size: 12px;
-	}
-	.deskRowMeta { justify-content: space-between; gap: 3px 6px; font-size: 11px; }
+	.deskRowMeta { grid-column: 1 / -1; display: flex; align-items: center; gap: 0 8px; min-width: 0; white-space: nowrap; }
+	.deskRowMeta > * { flex: none; }
+	.deskRowMeta > .deskOwner { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+	.deskMore { margin: 8px 4px 0; }
+
+	.deskPriority { font-weight: 500; }
+	.deskPriority.high { color: var(--color-orange); }
+	.deskPriority.critical { color: var(--color-system-destructive-100); }
 	.deskStatus {
-		display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
-		&:before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--color-text-secondary); }
-		&.in_progress:before { background: var(--color-system-accent-100); }
-		&.waiting_response:before { background: #ad7525; }
-		&.done:before { background: #538367; }
+		display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+		&::before { content: ''; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--color-text-tertiary); }
+		&.waiting_support::before { background: var(--color-yellow); }
+		&.in_progress::before { background: var(--color-system-accent-100); }
+		&.waiting_response::before { background: var(--color-orange); }
+		&.done::before { background: var(--color-teal); }
 	}
-	.deskMore { margin-top: 8px; }
-	.deskReaderBar {
-		min-height: 47px; display: flex; align-items: center; padding: 0 14px; gap: 9px; flex: none;
-		border-bottom: 1px solid var(--color-shape-secondary); font-size: 12px; color: var(--color-text-secondary);
+
+	/* Ticket: header, title, properties and body follow the page editor */
+	.deskReaderBar { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(min-content, 1fr); align-items: center; gap: 4px 12px; min-height: 52px; padding: 0 12px; flex: none; }
+	.deskReaderNav, .deskReaderActions { display: flex; align-items: center; gap: 4px 8px; }
+	.deskReaderNav > button { display: none; }
+	.deskReaderPath { @include text(common); grid-column: 2; display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--color-text-secondary); font-weight: 500; }
+	.deskReaderPath > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	.deskReaderPath .icon { color: var(--color-text-tertiary); }
+	.deskReaderActions { grid-column: 3; justify-content: flex-end; }
+	.deskBack .icon { transform: rotate(180deg); }
+	.deskReaderScroll { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+	.deskReaderScroll > * { flex-shrink: 0; }
+	.deskReaderFooter { position: sticky; bottom: 0; z-index: 1; margin-top: auto; background: var(--color-bg-primary); }
+
+	.deskPage { width: calc(100% - 64px); max-width: 704px; margin: 0 auto; padding: 52px 0 40px; overflow-wrap: anywhere; }
+	.deskTitle { @include text(title); font-weight: var(--font-weight-title); margin: 0; }
+	.deskProperties {
+		@include text(common); display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; margin-top: 8px; padding-bottom: 24px; color: var(--color-text-secondary);
+		> * { min-height: 28px; }
+		> .deskSelect:first-child { margin-left: -8px; }
+		> time { line-height: 28px; }
+		strong { color: var(--color-text-primary); font-weight: 400; }
+		strong.high { color: var(--color-orange); }
+		strong.critical { color: var(--color-system-destructive-100); }
+		.deskPriority { font-weight: 400; }
 	}
-	.deskFieldsToggle { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
-	.deskReaderScroll { flex: 1; min-height: 0; overflow: auto; }
-	.deskArticle, .deskNewTicket { padding: 23px clamp(16px, 3vw, 40px); max-width: 830px; overflow-wrap: anywhere; }
-	.deskArticle h1, .deskNewTicket h1 { font-size: 30px; font-weight: 650; line-height: 1.16; margin: 0 0 10px; letter-spacing: -.025em; }
-	.deskDescription { margin: 17px 0 23px; }
+	.deskProperty { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+	.deskProperty > strong { margin-left: 4px; }
+	.deskProperty > .deskSelect { padding-inline: 4px 6px; }
+	.deskDescription { @include text(paragraph); }
 	.deskText { white-space: pre-wrap; overflow-wrap: anywhere; }
-	.deskText a { border-bottom: 1px solid var(--color-shape-secondary); color: var(--color-text-primary); }
-	.deskText a:hover { border-color: var(--color-text-primary); }
-	.deskThreadHead { border-top: 1px solid var(--color-shape-secondary); padding-top: 10px; margin-bottom: 10px; }
-	.deskThreadHead h3 { margin: 0; font-size: 14px; font-weight: 600; }
+	.deskText a { border-bottom: 1px solid var(--color-shape-primary); color: inherit; }
+	.deskText a:hover { border-color: currentColor; }
+	.deskTitle, .deskDescription, .deskReplyContent { user-select: text; }
+
+	.deskNewTicket {
+		input, textarea { display: block; width: 100%; padding: 0; border: 0; border-radius: 0; background: none; color: var(--color-text-primary); }
+		input { height: auto; }
+		textarea { field-sizing: content; min-height: 144px; resize: none; }
+		input::placeholder, textarea::placeholder { color: var(--color-text-tertiary); }
+		input:focus-visible, textarea:focus-visible { outline: 0; }
+		.deskProperty { margin-left: 0; }
+	}
+	.deskActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+
+	/* Conversation: same cards and form as page discussions */
+	.deskThread { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--color-shape-secondary); }
+	.deskThreadHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+	.deskThreadHead h2 { @include text(paragraph); margin: 0; font-weight: 600; }
+	.deskThreadHead .deskQuietButton { margin-right: -8px; }
+	.deskActivity { @include text(small); display: grid; gap: 4px; margin-bottom: 16px; color: var(--color-text-secondary); }
+	.deskActivity strong { font-weight: 500; color: var(--color-text-primary); }
+	.deskReply { padding: 14px 16px; margin-bottom: 12px; border-radius: 16px; background: var(--color-shape-highlight-light); }
+	.deskReply.isInternal, .deskComposerInner.isInternal { background: color-mix(in srgb, var(--color-very-light-orange) 40%, var(--color-bg-primary)); }
+	.deskReplyMeta { @include text(small); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-bottom: 4px; color: var(--color-text-secondary); }
+	.deskReplyMeta strong { color: var(--color-text-primary); font-weight: 500; }
+	.deskReplyContent { @include text(common); }
+	.deskReplyContent, .deskReplyContent .deskText { overflow-wrap: anywhere; }
+	.deskInternalLabel { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; color: var(--color-orange); font-weight: 500; }
+	.deskInternalLabel .icon { color: inherit; }
 	.deskAvatar {
-		width: 27px; height: 27px; flex: none; display: grid; place-items: center; border-radius: 50%;
-		background: var(--color-shape-highlight-medium); color: var(--color-text-secondary); font-size: 10px; font-weight: 600;
+		width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 50%;
+		background: var(--color-shape-highlight-dark); color: var(--color-text-secondary); font-size: 9px; line-height: 1; font-weight: 600;
 	}
-	.deskReply { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; margin-bottom: 8px; }
-	.deskReply.isInternal { background: var(--color-shape-highlight-light-solid); padding: 7px; border-left: 2px solid var(--color-shape-secondary); }
-	.deskReplyMeta strong { color: var(--color-text-primary); font-weight: 600; }
-	.deskActivity { display: grid; gap: 5px; margin: 0 0 14px; color: var(--color-text-secondary); font-size: 12px; }
-	.deskComposer { border-top: 1px solid var(--color-shape-secondary); flex: none; padding: 9px clamp(11px, 3vw, 40px); }
-	.deskComposerInner { max-width: 750px; border: 1px solid var(--color-shape-secondary); border-radius: 7px; padding: 7px; }
-	.deskComposer textarea { display: block; min-height: 32px; width: 100%; padding: 3px 4px; border: 0; background: transparent; color: var(--color-text-primary); resize: vertical; }
-	.deskComposerRow { gap: 6px; margin-top: 5px; }
-	.deskComposerRow label { flex: 1; display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--color-text-secondary); }
-	.deskComposerRow .button { margin-left: auto; }
-	.deskDocument { display: inline-flex; align-items: center; gap: 3px; padding: 2px 3px; vertical-align: middle; max-width: 100%; }
+
+	.deskComposer { flex: none; width: calc(100% - 64px); max-width: 704px; margin: 0 auto; padding: 8px 0 16px; }
+	.deskComposerInner { min-width: 0; margin: 0; padding: 10px 12px 8px; border: 0; border-radius: 16px; background: var(--color-shape-highlight-light); transition: box-shadow $transition; }
+	.deskComposerInner:focus-within { box-shadow: inset 0 0 0 1px var(--color-shape-primary); }
+	.deskComposer textarea {
+		@include text(common); display: block; field-sizing: content; width: 100%; min-height: 44px; max-height: min(200px, 30vh); padding: 0; border: 0; border-radius: 0;
+		background: none; color: var(--color-text-primary); resize: none;
+	}
+	.deskComposer textarea::placeholder { color: var(--color-text-secondary); }
+	.deskComposer textarea:focus-visible, .deskSearch input:focus-visible { outline: 0; }
+	.deskComposerRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0 0 -4px; }
+	.deskComposerRow label { @include text(small); display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-secondary); }
+	.deskComposerRow input[type="checkbox"] { width: 14px; height: 14px; margin: 0; accent-color: var(--color-control-accent); }
+	.deskComposerActions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; margin-left: auto; }
+	.deskSend { width: 28px; height: 28px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--color-control-accent); color: var(--color-bg-primary); }
+	.deskSend .icon { color: inherit; }
+	.deskSend:disabled { opacity: 1; background: var(--color-shape-highlight-dark); color: var(--color-text-secondary); }
+
+	.deskDocument { display: flex; align-items: center; gap: 2px; width: fit-content; max-width: 100%; margin-top: 6px; }
+	.deskText .deskDocument { display: inline-flex; margin-top: 0; vertical-align: middle; }
 	.deskDocumentLink {
-		display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px; border: 0; border-radius: 4px;
-		background: var(--color-shape-highlight-light-solid); color: var(--color-text-primary); text-align: left;
-		&:hover:not(:disabled) { background: var(--color-shape-highlight-medium); }
-		> .icon { width: 15px; height: 15px; }
+		@include text(common); display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 28px; padding: 2px 8px; border: 0; border-radius: 6px;
+		background: var(--color-shape-highlight-medium); color: var(--color-text-primary); text-align: left; overflow-wrap: anywhere;
+		&:hover:not(:disabled) { background: var(--color-shape-highlight-dark); }
+		> .icon { width: 16px; height: 16px; color: inherit; }
+		> .icon > svg { width: 16px !important; height: 16px !important; }
 	}
-	.deskFields { min-width: 0; overflow: auto; border-left: 1px solid var(--color-shape-secondary); }
-	.deskFieldsHead { display: flex; justify-content: space-between; align-items: center; height: 47px; padding: 0 10px; border-bottom: 1px solid var(--color-shape-secondary); }
-	.deskFields dl { margin: 0; padding: 13px 10px 0; }
-	.deskFields dt { font-size: 11px; color: var(--color-text-secondary); }
-	.deskFields dd { margin: 3px 0 12px; }
-	.deskFields select { width: 100%; }
-	.deskFields > .button { margin: 0 10px 14px; }
-	.deskEmpty { padding: 14px; color: var(--color-text-secondary); }
-	.deskEmpty .button { display: block; margin-top: 7px; }
+
+	.deskGuide { @include text(paragraph); }
+	.deskGuide p { color: var(--color-text-secondary); margin: 12px 0 20px; }
+	.deskGuide h2 { @include text(header2); margin: 40px 0 12px; }
+	.deskGuide details { padding: 12px 0; border-top: 1px solid var(--color-shape-secondary); }
+	.deskGuide summary { font-weight: 500; }
+	.deskBrand { width: 48px; height: 48px; margin-bottom: 20px; border-radius: 12px; background: url('~img/logo/margin.png') center / cover; }
+	.deskStateRow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 16px 0 12px; }
+	.deskStateRow [aria-expanded="true"].deskQuietButton .icon { transform: rotate(90deg); }
+	.deskState { @include text(common); --state: var(--color-text-secondary); padding: 6px 12px; font-weight: 600; border-radius: 8px; background: color-mix(in srgb, var(--state) 16%, transparent); color: var(--color-text-primary); }
+	.deskState.in_progress { --state: var(--color-system-accent-100); }
+	.deskState.waiting_support { --state: var(--color-yellow); }
+	.deskState.waiting_response { --state: var(--color-orange); }
+	.deskState.done { --state: var(--color-teal); }
+	.deskState:has(button) { padding: 0; }
+	.deskState .deskSelect { border-radius: inherit; padding: 6px 12px; font-weight: inherit; }
+	.deskDetails { @include text(common); display: grid; grid-template-columns: minmax(92px, 23%) minmax(0, 1fr); gap: 4px 12px; align-items: center; justify-items: start; }
+	.deskDetails > span { color: var(--color-text-secondary); line-height: 28px; }
+	.deskDetails strong { font-weight: 400; }
+	.deskDetails .deskSelect { margin-left: -8px; }
+	.deskPeople { width: 100%; display: flex; gap: 4px 12px; align-items: center; flex-wrap: wrap; min-width: 0; }
+	.deskArticle .deskDescription { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--color-shape-secondary); }
+	.deskEmpty { @include text(common); padding: 8px 4px; color: var(--color-text-secondary); }
+	.deskEmpty .button { display: flex; margin-top: 8px; }
+	.deskNotice { @include text(common); display: flex; align-items: center; justify-content: space-between; gap: 12px; width: calc(100% - 64px); max-width: 704px; margin: 0 auto; padding: 8px 0; flex: none; }
+	.deskNotice .button { flex: none; color: var(--color-text-primary); }
 }
+
+/* The app sidebar brings its own toggle while it is open */
+#appContainer:not(.marginCompact) .pageFlex.withSidebarLeft .marginDesk .deskVaultToggle { display: none; }
+html.platformMac.isSingleTab:not(.isFullScreen) .pageFlex:not(.withSidebarTotalLeft) .marginDesk .deskQueueBar { padding-left: 84px; }
+
 .marginDesk, .marginDeskSettings {
-	.deskError { color: var(--color-text-destructive); }
+	.deskError { color: var(--color-system-destructive-100); }
 	select, .marginDeskForm input, .marginDeskForm textarea, .deskUserForm input, .deskIssuedKey input {
-		border: 1px solid var(--color-shape-secondary); border-radius: 5px; padding: 5px 7px;
+		border: 1px solid var(--color-shape-secondary); border-radius: 8px; padding: 8px 10px; min-width: 0; font-size: 14px; line-height: 20px;
 		background: var(--color-bg-primary); color: var(--color-text-primary);
 	}
-	.marginDeskForm { display: grid; gap: 12px; }
-	.marginDeskForm label { display: grid; gap: 4px; }
+	.marginDeskForm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+	.marginDeskForm label { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 	.marginDeskForm h2, .marginDeskForm p { margin: 0; }
 	.marginDeskForm p { color: var(--color-text-secondary); }
 	.marginDeskConnection > .button { justify-self: start; }
@@ -133,25 +255,52 @@
 	button:disabled, select:disabled { opacity: .48; cursor: default; }
 }
 .marginDeskSettings {
-	.deskSession, .deskUserForm, .deskUser, .deskIssuedKey { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-	.deskSession { justify-content: space-between; margin: 16px 0; }
-	.deskUserForm { margin: 8px 0; }
-	.deskUser { min-height: 44px; padding: 7px 0; border-top: 1px solid var(--color-shape-secondary); }
-	.deskUser strong { margin-right: auto; }
+	container: deskSettings / inline-size;
+	@include text(common);
+	.deskSession, .deskUserForm, .deskIssuedKey { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+	.deskSession { justify-content: space-between; color: var(--color-text-secondary); margin: 8px 0 24px; }
+	.deskAlertSetting { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0; border-block: 1px solid var(--color-shape-secondary); }
+	h2 { @include text(paragraph); font-weight: 600; margin: 28px 0 6px; }
+	p { @include text(common); margin: 4px 0; color: var(--color-text-secondary); }
+	details { margin: 6px 0; }
+	summary { color: var(--color-text-secondary); }
+	.deskUserForm { margin: 12px 0; }
+	.deskUserForm input[type="search"], .deskUserForm select:only-child { width: 100%; }
+	.deskUserForm input[type="search"] { background: var(--color-shape-highlight-light); border-color: transparent; }
+	.deskUserHead, .deskUser { display: grid; grid-template-columns: minmax(0, 1fr) minmax(126px, 30%) 72px; align-items: center; gap: 8px 16px; padding: 10px 0; }
+	.deskUserHead { @include text(small); color: var(--color-text-secondary); }
+	.deskUserHead > :last-child { text-align: right; }
+	.deskUser { border-top: 1px solid var(--color-shape-secondary); }
+	.deskUser select { width: 100%; padding: 6px 8px; }
+	.deskIdentity { display: grid; overflow-wrap: anywhere; gap: 2px; }
+	.deskIdentity strong, .deskAlertSetting strong { font-weight: 500; }
+	.deskIdentity small { @include text(small); color: var(--color-text-secondary); }
+	.deskToggle { flex: none; justify-self: end; border: 0; width: 34px; height: 20px; padding: 2px; border-radius: 10px; background: var(--color-text-tertiary); }
+	.deskToggle::before { content: ''; display: block; width: 16px; height: 16px; border-radius: 50%; background: var(--color-text-white); transition: transform $transition; }
+	.deskToggle[aria-checked="true"] { background: var(--color-system-accent-100); }
+	.deskToggle[aria-checked="true"]::before { transform: translateX(14px); }
+	.deskUser .button { justify-self: start; }
+	@container deskSettings (max-width: 420px) {
+		.deskUserHead { display: none; }
+		.deskUser { grid-template-columns: minmax(0, 1fr) 40px; }
+		.deskUser select { grid-row: 2; }
+		.deskUser .button { grid-column: 1; }
+	}
 	.deskIssuedKey { padding: 10px; margin: 10px 0; background: var(--color-shape-highlight-light-solid); }
 	.deskIssuedKey p { flex-basis: 100%; margin: 0; }
 	.deskIssuedKey input { min-width: 0; flex: 1; }
 }
-@media (max-width: 1379px) {
-	.marginDesk.withFields .deskColumns { grid-template-columns: minmax(238px, 30%) minmax(0, 1fr); }
-	.marginDesk .deskFields { position: absolute; inset: 0 0 0 auto; width: min(250px, 90%); z-index: 2; box-shadow: -8px 0 24px #0001; }
-}
-@media (max-width: 760px) {
-	.marginDesk .deskHeader { padding-inline: 6px; }
-	.marginDesk .deskHeaderRight { gap: 2px; }
-	.marginDesk .deskColumns, .marginDesk.withFields .deskColumns { grid-template-columns: 1fr; }
+
+@container desk (max-width: 720px) {
+	.marginDesk .deskQueue { flex: 1 1 100%; border-right: 0; }
 	.marginDesk .deskReader, .marginDesk.withDetail .deskQueue { display: none; }
 	.marginDesk.withDetail .deskReader { display: flex; }
-	.marginDesk .deskBack { display: inline-grid; }
-	.marginDesk .deskArticle h1, .marginDesk .deskNewTicket h1 { font-size: 24px; }
+	.marginDesk .deskReaderNav > button { display: inline-grid; }
+	.marginDesk .deskReaderBar { display: flex; flex-wrap: wrap; padding-block: 8px; }
+	.marginDesk .deskReaderPath { flex: 1; }
+	.marginDesk .deskReaderActions { flex-wrap: wrap; margin-left: auto; }
+	.marginDesk .deskPage, .marginDesk .deskComposer, .marginDesk .deskNotice { width: calc(100% - 32px); }
+	.marginDesk .deskPage { padding-top: 24px; }
+	.marginDesk .deskTitle { font-size: var(--font-size-header1); line-height: var(--line-height-header1); letter-spacing: var(--letter-spacing-header1); }
+	html.platformMac.isSingleTab:not(.isFullScreen) .pageFlex:not(.withSidebarTotalLeft) .marginDesk .deskReaderBar { padding-left: 84px; }
 }
