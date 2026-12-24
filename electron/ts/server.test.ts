@@ -270,8 +270,8 @@ describe('Server.start', () => {
 
 		cp.exit(1);
 
-		await expect(started).rejects.toThrow('Anytype helper exited before it was ready');
-		await expect(server.whenReady()).rejects.toThrow('Anytype helper exited before it was ready');
+		await expect(started).rejects.toThrow('Margin helper exited before it was ready');
+		await expect(server.whenReady()).rejects.toThrow('Margin helper exited before it was ready');
 	});
 
 	test('aborts instead of spawning a second helper when the previous one cannot be stopped', async () => {
@@ -286,8 +286,8 @@ describe('Server.start', () => {
 
 		await vi.advanceTimersByTimeAsync(gracefulShutdownTimeoutMs + forceShutdownTimeoutMs);
 
-		await expect(started).rejects.toThrow('Failed to stop the previous Anytype helper process');
-		await expect(server.whenReady()).rejects.toThrow('Failed to stop the previous Anytype helper process');
+		await expect(started).rejects.toThrow('Failed to stop the previous Margin helper process');
+		await expect(server.whenReady()).rejects.toThrow('Failed to stop the previous Margin helper process');
 		expect(mocks.spawn).not.toHaveBeenCalled();
 		expect(server.cp).toBe(stuck);
 	});

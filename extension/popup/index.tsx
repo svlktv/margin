@@ -99,7 +99,7 @@ const Index = forwardRef<{}, I.PageComponent>((props, ref) => {
 
 	return (
 		<div className="page pageIndex">
-			<Label text="To save in Anytype you need to Pair with the app" />
+			<Label text="Pair with Margin to save this page" />
 
 			<div className="buttonsWrapper">
 				<Button color="pink" size={32} text="Pair with app" onClick={onOpen} />

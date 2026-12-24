@@ -11,6 +11,8 @@ type Draft = { body: string; internal: boolean; documents: DeskDocument[] };
 type Props = { accountId: string; user: DeskUser; unread: number; id?: number };
 const emptyTicket = () => ({ title: '', description: '', priority: 'normal' });
 const emptyDraft = (): Draft => ({ body: '', internal: false, documents: [] });
+// The session keeps the same user object until disconnect or a role change.
+const sessionDrafts = new WeakMap<DeskUser, { ticket: ReturnType<typeof emptyTicket>; replies: Map<number, Draft> }>();
 const displayDate = (time: number) => new Date(time).toLocaleString(S.Common.interfaceLang, {
 	month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
 });
@@ -35,11 +37,16 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 	const [ cursor, setCursor ] = useState<number>(null);
 	const [ ticket, setTicket ] = useState<DeskTicket>(null);
 	const [ team, setTeam ] = useState<DeskPerson[]>([]);
-	const newTicket = useRef(emptyTicket());
+	const [ drafts ] = useState(() => {
+		const saved = sessionDrafts.get(user) || { ticket: emptyTicket(), replies: new Map<number, Draft>() };
+		sessionDrafts.set(user, saved);
+		return saved;
+	});
 	const [ creating, setCreating ] = useState(false);
 	const [ fields, setFields ] = useState(false);
 	const [ draft, setDraft ] = useState<Draft>(emptyDraft);
 	const [ listError, setListError ] = useState('');
+	const [ readError, setReadError ] = useState('');
 	const [ detailError, setDetailError ] = useState('');
 	const [ pending, setPending ] = useState(false);
 	const [ listLoading, setListLoading ] = useState(true);
@@ -47,7 +54,6 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 	const [ listRevision, setListRevision ] = useState(0);
 	const [ refresh, setRefresh ] = useState(0);
 	const [ showActivity, setShowActivity ] = useState(false);
-	const drafts = useRef(new Map<number, Draft>());
 	const readerRef = useRef<HTMLDivElement>(null);
 	const scopeRef = useRef(0);
 	const detailVersion = useRef(0);
@@ -104,10 +110,19 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 	}, [ view, query, status, staff, unassigned ]);
 
 	useEffect(() => {
+		const reload = () => setListRevision(count => count + 1);
+		const timer = window.setInterval(reload, 20000);
+		window.addEventListener('focus', reload);
+		return () => {
+			window.clearInterval(timer);
+			window.removeEventListener('focus', reload);
+		};
+	}, []);
+
+	useEffect(() => {
 		if (!listRevision && !unread) return;
-		const controller = new AbortController();
-		void loadList(controller.signal);
-		return () => controller.abort();
+		if (listLoading || (rows.length > 35) || (notices.length > 100)) return;
+		void loadList();
 	}, [ listRevision, unread ]);
 
 	useEffect(() => {
@@ -115,15 +130,19 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 		void callDesk<DeskPerson[]>(accountId, { path: '/staff' }, controller.signal)
 			.then(reply => setTeam(reply.data || [])).catch(() => {});
 		return () => controller.abort();
-	}, [ view, refresh ]);
+	}, [ view, refresh, listRevision ]);
 
 	useEffect(() => {
 		setTicket(null);
+		setReadError('');
 		setDetailError('');
 		setShowActivity(false);
-		setDraft(drafts.current.get(id) || emptyDraft());
+		setDraft(drafts.replies.get(id) || emptyDraft());
 		setDetailLoading(Boolean(id));
 		readerRef.current?.scrollTo(0, 0);
+	}, [ id ]);
+
+	useEffect(() => {
 		if (!id) return;
 		const controller = new AbortController();
 		const read = async () => {
@@ -132,21 +151,20 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 				const { data } = await callDesk<DeskTicket>(accountId, { path: '/tickets/' + id }, controller.signal);
 				if (!controller.signal.aborted && (version === detailVersion.current)) {
 					setTicket(data);
-					setDetailError('');
+					setReadError('');
 				};
 			} catch (error) {
 				if (!controller.signal.aborted && (version === detailVersion.current)) {
-					setTicket(null);
-					setDetailError(error.message);
+					if ([ 401, 403, 404 ].includes(error.status)) setTicket(null);
+					setReadError(error.message);
 				};
 			} finally {
 				if (!controller.signal.aborted) setDetailLoading(false);
 			};
 		};
 		void read();
-		const timer = window.setInterval(read, 20000);
-		return () => { controller.abort(); window.clearInterval(timer); };
-	}, [ id, refresh ]);
+		return () => controller.abort();
+	}, [ id, refresh, listRevision, unread ]);
 
 	useEffect(() => {
 		if (!staff && view === 'mine') setView('all');
@@ -164,7 +182,7 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 		U.Router.go('/main/service-desk' + (target ? '/' + target : ''), {});
 	};
 	const changeDraft = (value: Draft) => {
-		drafts.current.set(id, value);
+		drafts.replies.set(id, value);
 		setDraft(value);
 	};
 	const mutate = async (action: () => Promise<void>) => {
@@ -201,7 +219,10 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 		void callDesk(accountId, { path: '/notifications/' + notice.id, method: 'PATCH' })
 			.then(() => setListRevision(count => count + 1)).catch(error => setListError(error.message));
 	};
-	const authorName = (value: string) => team.find(person => person.id === value)?.name || translate('marginDeskUnassigned');
+	const authorName = (value: string) => {
+		if (!value) return translate('marginDeskUnassigned');
+		return team.find(person => person.id === value)?.name || translate('marginDeskUnknownStaff');
+	};
 	const tabs: { value: View; label: string }[] = [ { value: 'all', label: 'marginDeskAll' },
 		...(staff ? [ { value: 'mine' as const, label: 'marginDeskAssignedToMe' } ] : []),
 		{ value: 'done', label: 'marginDeskCompleted' } ];
@@ -212,6 +233,7 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 	const completed = visible?.status === 'done';
 	const canClaim = staff && visible && !visible.assignee && !completed && (visible.status !== 'closed');
 	const canResolve = mine && visible?.allowedStatuses.includes('done');
+	const transitions = visible?.allowedStatuses.filter(value => ![ 'done', 'waiting_response' ].includes(value)) || [];
 	const filtered = query.trim() || status || unassigned || (view !== 'all');
 	const statuses = deskStatuses.filter(value => {
 		const finished = (value === 'closed') || (value === 'done');
@@ -239,9 +261,9 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 						selectView(isInbox ? 'all' : 'notifications');
 						go();
 					}}>
-						<Icon name="menu/help/bell" />{unread ? <span className="deskBadge">{unread}</span> : null}
+						<Icon name="menu/help/bell" />{unread ? <span className="deskBadge">{unread > 99 ? '99+' : unread}</span> : null}
 					</button>
-					<button className="deskIconButton" type="button" title={translate('commonAppSettings')} aria-label={translate('commonAppSettings')}
+					<button className="deskIconButton" type="button" title={translate(user.role === 'admin' ? 'marginDeskUsers' : 'commonAppSettings')} aria-label={translate(user.role === 'admin' ? 'marginDeskUsers' : 'commonAppSettings')}
 						onClick={() => Action.openSettings('serviceDesk', '')}><Icon name="header/settings" /></button>
 					<button className="button black size28" type="button" onClick={startTicket} disabled={creating || pending}>
 						<Icon name="control/dataview/plus" />{translate('marginDeskNew')}
@@ -253,12 +275,12 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 					<div className="deskQueueControls">
 						<div className="deskQueueHead">
 							<h2>{translate(isInbox ? 'marginDeskNotifications' : staff ? 'marginDeskQueue' : 'marginDeskMyTickets')}</h2>
-							{isInbox ? <button type="button" className="button simple size28" onClick={() => selectView('all')}>
+							{isInbox ? <button type="button" className="button blank size28" onClick={() => selectView('all')}>
 								{translate('marginDeskQueueBack')}
 							</button> : null}
 						</div>
 						{!isInbox ? <>
-							<div className="deskSearch"><Icon name="common/search" /><input value={query} onChange={event => setQuery(event.target.value)} type="search"
+							<div className="deskSearch"><Icon name="common/search" size={14} /><input value={query} onChange={event => setQuery(event.target.value)} type="search"
 								aria-label={translate('marginDeskSearch')} placeholder={translate('marginDeskSearch')} /></div>
 							<div className="deskTabs">
 								{tabs.map(item => <button key={item.value} type="button" aria-pressed={view === item.value} onClick={() => selectView(item.value)}>{translate(item.label)}</button>)}
@@ -277,12 +299,12 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 						</> : null}
 					</div>
 					<div className="deskList">
-						{listError ? <div className="deskEmpty" role="alert">{listError}<button type="button" className="button simple size28" onClick={() => void loadList()}>{translate('marginDeskRefresh')}</button></div> : null}
+						{listError ? <div className="deskEmpty" role="alert">{listError}<button type="button" className="button blank size28" onClick={() => void loadList()}>{translate('marginDeskRefresh')}</button></div> : null}
 						{listLoading ? <Loader /> : null}
 						{!listLoading && !listError && !(isInbox ? notices.length : rows.length) ?
 							<div className="deskEmpty">
 								{translate(isInbox ? 'marginDeskNoNotifications' : filtered ? 'marginDeskNoMatches' : 'marginDeskNoTickets')}
-								{!isInbox && filtered ? <button className="button simple size28" type="button" onClick={() => {
+								{!isInbox && filtered ? <button className="button blank size28" type="button" onClick={() => {
 									selectView('all');
 									setQuery('');
 								}}>{translate('marginDeskReset')}</button> : null}
@@ -301,7 +323,7 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 								<span className="deskRowMeta"><Status status={row.status} /><span className="deskOwner">{staff ? row.author.name : authorName(row.assignee)}</span></span>
 							</button>
 						))}
-						{cursor ? <button className="button simple size28 deskMore" type="button" disabled={listLoading}
+						{cursor ? <button className="button blank size28 deskMore" type="button" disabled={listLoading}
 							onClick={() => { setListLoading(true); void loadList(undefined, cursor); }}>{translate('marginDeskMore')}</button> : null}
 					</div>
 				</section>
@@ -313,18 +335,18 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 						{creating ? translate('marginDeskTicket') : id ? code(id) : null}
 						{visible && !creating ? <>
 							<Status status={visible.status} />
-							<button className="button simple size28 deskFieldsToggle" type="button" aria-expanded={fields} onClick={() => setFields(value => !value)}>
+							<button className="button blank size28 deskFieldsToggle" type="button" aria-expanded={fields} onClick={() => setFields(value => !value)}>
 								<Icon name="header/settings" />{translate('marginDeskProperties')}
 							</button>
 						</> : null}
 					</div> : null}
 					<div className="deskReaderScroll" ref={readerRef}>
 						{!creating && detailLoading ? <Loader /> : null}
-						{detailError ? <div className="deskEmpty deskError" role="alert">{detailError}
-							{!creating ? <button type="button" className="button simple size28" onClick={() => setRefresh(count => count + 1)}>{translate('marginDeskRefresh')}</button> : null}
+						{detailError || readError ? <div className="deskEmpty deskError" role="alert">{detailError || readError}
+							{!creating ? <button type="button" className="button blank size28" onClick={() => { setDetailError(''); setRefresh(count => count + 1); }}>{translate('marginDeskRefresh')}</button> : null}
 						</div> : null}
 						{!id && !creating ? <div className="deskWelcome">
-							<Icon name="type/ticket" />
+							<Icon name="type/ticket" size={44} />
 							<span>{translate('marginDeskSelectTicket')}</span>
 							<button className="button black size32" type="button" onClick={startTicket}>{translate('marginDeskNew')}</button>
 						</div> : null}
@@ -338,7 +360,7 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 							void mutate(async () => {
 								const { data } = await callDesk<DeskTicket>(accountId, { path: '/tickets', method: 'POST',
 									body: { title: form.get('title'), description: form.get('description'), priority: form.get('priority') } });
-								newTicket.current = emptyTicket();
+								drafts.ticket = emptyTicket();
 								selectView('all');
 								setQuery('');
 								go(data.id);
@@ -346,17 +368,17 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 							});
 						}}>
 							<h1>{translate('marginDeskNew')}</h1>
-							<label>{translate('marginDeskSubject')}<input name="title" defaultValue={newTicket.current.title}
-								onChange={event => newTicket.current.title = event.target.value} placeholder={translate('marginDeskSubjectHint')} autoFocus maxLength={160} required /></label>
-							<label>{translate('marginDeskDescription')}<textarea name="description" defaultValue={newTicket.current.description}
-								onChange={event => newTicket.current.description = event.target.value} placeholder={translate('marginDeskDescriptionHint')} rows={6} maxLength={6000} required /></label>
-							<label>{translate('marginDeskPriority')}<select name="priority" defaultValue={newTicket.current.priority}
-								onChange={event => newTicket.current.priority = event.target.value}>
+							<label>{translate('marginDeskSubject')}<input name="title" defaultValue={drafts.ticket.title}
+								onChange={event => drafts.ticket.title = event.target.value} placeholder={translate('marginDeskSubjectHint')} autoFocus maxLength={160} required /></label>
+							<label>{translate('marginDeskDescription')}<textarea name="description" defaultValue={drafts.ticket.description}
+								onChange={event => drafts.ticket.description = event.target.value} placeholder={translate('marginDeskDescriptionHint')} rows={6} maxLength={6000} required /></label>
+							<label>{translate('marginDeskPriority')}<select name="priority" defaultValue={drafts.ticket.priority}
+								onChange={event => drafts.ticket.priority = event.target.value}>
 								{deskPriorities.map(priority => <option value={priority} key={priority}>{priorityName(priority)}</option>)}
 							</select></label>
 							<div className="deskActions">
-								<button type="button" className="button simple size32" disabled={pending} onClick={() => {
-									newTicket.current = emptyTicket();
+								<button type="button" className="button blank size32" disabled={pending} onClick={() => {
+									drafts.ticket = emptyTicket();
 									setDetailError('');
 									setCreating(false);
 								}}>{translate('commonCancel')}</button>
@@ -376,16 +398,8 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 										onClick={() => update({ assignee: user.id, ...(canStart ? { status: 'in_progress' } : {}) })}>
 										{translate(visible.assignee ? 'marginDeskStart' : 'marginDeskAssignSelf')}
 									</button> : null}
-								{mine && visible.allowedStatuses.includes('waiting_response') ?
-									<button type="button" className="button simple size28" disabled={pending} onClick={() => update({ status: 'waiting_response' })}>
-										{translate('marginDeskAsk')}
-									</button> : null}
-								{canResolve ?
-									<button type="button" className="button black size28" disabled={pending} onClick={() => update({ status: 'done' })}>
-										{translate('marginDeskResolve')}
-									</button> : null}
 								{completed ? <>
-									<button type="button" className="button simple size28" disabled={pending} onClick={() => update({ status: 'waiting_support' })}>
+									<button type="button" className="button blank size28" disabled={pending} onClick={() => update({ status: 'waiting_support' })}>
 										{translate('marginDeskReopen')}
 									</button>
 									<button type="button" className="button black size28" disabled={pending} onClick={() => update({ status: 'closed' })}>
@@ -395,7 +409,7 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 							</div>
 							<div className="deskDescription"><DeskText text={visible.description} /></div>
 							<div className="deskThreadHead"><h3>{translate('marginDeskConversation')}</h3>
-								<button className="button simple size28" type="button" aria-pressed={showActivity} onClick={() => setShowActivity(value => !value)}>
+								<button className="button blank size28" type="button" aria-pressed={showActivity} onClick={() => setShowActivity(value => !value)}>
 									<Icon name="common/clock" />{translate('marginDeskActivity')}
 								</button>
 							</div>
@@ -423,11 +437,13 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 					{canReply && !creating ? <form className="deskComposer" onSubmit={event => {
 						event.preventDefault();
 						const target = visible.id;
+						const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
+						const transition = action ? { status: action, revision: visible.revision } : {};
 						if (!draft.body.trim() && !draft.documents.length) return;
 						void mutate(async () => {
 							const { data } = await callDesk<DeskTicket>(accountId, { path: '/tickets/' + target + '/replies', method: 'POST',
-								body: { body: draft.body, documents: draft.documents, internal: staff && draft.internal } });
-							drafts.current.delete(target);
+								body: { ...transition, body: draft.body, documents: draft.documents, internal: staff && draft.internal } });
+							drafts.replies.delete(target);
 							if (currentId.current === target) {
 								detailVersion.current++;
 								setTicket(data);
@@ -454,7 +470,7 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 										const source = id;
 										chooseDeskDocument(event.currentTarget, document => {
 											if (currentId.current !== source) return;
-											const lastDraft = drafts.current.get(source) || emptyDraft();
+											const lastDraft = drafts.replies.get(source) || emptyDraft();
 											if (!lastDraft.documents.some(value => value.id === document.id && value.spaceId === document.spaceId)) {
 												changeDraft({ ...lastDraft, documents: [ ...lastDraft.documents, document ] });
 											};
@@ -464,6 +480,14 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 									{translate('marginDeskInternal')}</label> : null}
 								<button className="button black size28" type="submit" disabled={pending || !draft.body.trim() && !draft.documents.length}>{translate(draft.internal ? 'marginDeskAddNote' : 'marginDeskSend')}</button>
 							</div>
+							{canResolve && !draft.internal ? <div className="deskComposerRow">
+								<button className="button blank size28" type="submit" value="waiting_response" disabled={!draft.body.trim()}>
+									{translate('marginDeskAsk')}
+								</button>
+								{draft.body.trim() || draft.documents.length ?
+									<button className="button black size28" type="submit" value="done" disabled={!draft.body.trim()}>{translate('marginDeskSendResolve')}</button> :
+									<button className="button blank size28" type="button" onClick={() => update({ status: 'done' })}>{translate('marginDeskResolve')}</button>}
+							</div> : null}
 						</fieldset>
 					</form> : null}
 				</section>
@@ -473,14 +497,16 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 					</div>
 					<dl>
 						<dt>{translate('marginDeskStatus')}</dt>
-						<dd>{visible.allowedStatuses.length ? <select aria-label={translate('marginDeskStatus')} value={visible.status} disabled={pending} onChange={event => update({ status: event.target.value })}>
+						<dd>{transitions.length ? <select aria-label={translate('marginDeskStatus')} value={visible.status} disabled={pending} onChange={event => update({ status: event.target.value })}>
 							<option value={visible.status}>{statusName(visible.status)}</option>
-							{visible.allowedStatuses.map(status => <option key={status} value={status}>{statusName(status)}</option>)}
+							{transitions.map(status => <option key={status} value={status}>{statusName(status)}</option>)}
 						</select> : <Status status={visible.status} />}</dd>
 						<dt>{translate('marginDeskAssignee')}</dt>
 						<dd>{staff ? <select aria-label={translate('marginDeskAssignee')} value={visible.assignee || ''} disabled={pending}
 							onChange={event => update({ assignee: event.target.value })}>
 							<option value="">{translate('marginDeskUnassigned')}</option>
+							{visible.assignee && !team.some(person => person.id === visible.assignee) ?
+								<option value={visible.assignee} disabled>{authorName(visible.assignee)}</option> : null}
 							{team.map(person => <option value={person.id} key={person.id}>{person.name}</option>)}
 						</select> : authorName(visible.assignee)}</dd>
 						<dt>{translate('marginDeskPriority')}</dt>
@@ -491,7 +517,7 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 						<dt>{translate('marginDeskCreatedAt')}</dt><dd>{displayDate(visible.createdAt)}</dd>
 					</dl>
 					{staff && visible.assignee && (visible.assignee !== user.id) && !completed && (visible.status !== 'closed') ?
-						<button className="button simple size28" type="button" disabled={pending}
+						<button className="button blank size28" type="button" disabled={pending}
 							onClick={() => update({ assignee: user.id, ...(visible.allowedStatuses.includes('in_progress') ? { status: 'in_progress' } : {}) })}>
 							{translate('marginDeskAssignSelf')}
 						</button> : null}

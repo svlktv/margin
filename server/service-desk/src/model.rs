@@ -117,6 +117,16 @@ impl Ticket {
         user.role.staff() || self.author.id == user.id
     }
 
+    pub fn allowed_statuses(&self, user: &User) -> &'static [Status] {
+        if self.status == Status::InProgress
+            && user.role.staff()
+            && self.assignee.as_ref() != Some(&user.id)
+        {
+            return &[Status::WaitingSupport];
+        }
+        self.status.transitions(user.role.staff())
+    }
+
     pub fn view(&self, user: &User) -> serde_json::Value {
         let visible = self
             .replies
@@ -128,7 +138,7 @@ impl Ticket {
             "description": self.description, "status": self.status, "priority": self.priority,
             "author": self.author, "assignee": self.assignee, "createdAt": self.created_at,
             "updatedAt": self.visible_updated_at(user), "replies": visible, "events": self.events,
-            "allowedStatuses": self.status.transitions(user.role.staff())
+            "allowedStatuses": self.allowed_statuses(user)
         })
     }
 
@@ -161,6 +171,7 @@ pub enum NoticeKind {
     NewTicket,
     Reply,
     Assigned,
+    Unassigned,
     StatusChanged,
 }
 

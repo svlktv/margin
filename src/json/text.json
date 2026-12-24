@@ -1,8 +1,17 @@
 {
+	"marginDeskUnknownStaff": "Unknown specialist",
+	"marginDeskGrantAdmin": "Grant permission to manage all users and access keys?",
+	"marginDeskUnassignHint": "This will remove the specialist from all assigned tickets. Continue?",
+	"marginDeskKeySaved": "I saved the key",
+	"marginDeskRolesHelp": "Employees see their own requests. Specialists manage the queue and internal notes. Administrators also manage users and keys.",
+	"marginDeskSendResolve": "Send and resolve",
+	"marginDeskNotice_unassigned": "Back in the queue",
+	"marginWelcome": "Welcome to Margin",
+	"marginWelcomeHint": "Create a page in the sidebar. Type / to insert a block. Open Service Desk to ask for help.",
 	"marginDeskWhatsNew": "Service Desk in Margin",
 	"marginDeskRequestHelp": "Open Service Desk in the sidebar to submit a request and track replies. Attach a Margin page to a reply to share context with people who have access to it.",
 	"marginDeskStaffHelp": "Specialists can filter for unassigned requests, take ownership and mark a request as resolved. The author can close it or send it back to support.",
-	"marginDeskAsk": "Ask for details",
+	"marginDeskAsk": "Send and ask for details",
 	"marginDeskTitle": "Service Desk",
 	"marginDeskConnect": "Connect to Service Desk",
 	"marginDeskConnectHint": "Ask your Service Desk administrator for a personal access key.",
@@ -665,7 +674,7 @@
 
 	"shareTooltipLabel": "Become Anytype<br/>member today!",
 
-	"authInviteTitle": "Welcome to Anytype",
+	"authInviteTitle": "Welcome to Margin",
 	"authInviteLabel": "Enter your invite code. If you don't have one, visit <a href=\"https:\/\/anytype.io\">anytype.io<\/a> to register for early access. We are inviting new testers on a rolling basis.",
 	"authInvitePlaceholder": "Code",
 	"authInviteLogin": "Enter",
@@ -3456,9 +3465,9 @@
 
 	"notificationPermissionSuccessText": "Your access rights were changed to <b>'%s'</b> in the <b>'%s'</b> channel.",
 
-	"notificationAiConnectSuccessTitle": "Use Anytype in %s",
-	"notificationAiConnectSuccessText": "Anytype found %s on this computer. Connect it to use your channels there.",
-	"notificationAiConnectSuccessTextMany": "Anytype found AI apps on this computer. Connect one to use your channels there.",
+	"notificationAiConnectSuccessTitle": "Use Margin in %s",
+	"notificationAiConnectSuccessText": "Margin found %s on this computer. Connect it to use your channels there.",
+	"notificationAiConnectSuccessTextMany": "Margin found AI apps on this computer. Connect one to use your channels there.",
 
 	"notificationButtonSpaceSwitch": "Go to Channel",
 	"notificationButtonSpaceExport": "Export Channel",

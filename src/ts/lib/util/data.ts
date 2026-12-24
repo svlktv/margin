@@ -1304,26 +1304,19 @@ class UtilData {
 	};
 
 	/**
-	 * Imports the get started use case matching the onboarding channel category.
+	 * Creates the Margin welcome page for a new space.
 	 * @param {string} [category] - Onboarding channel id: team, friends, community or private.
-	 * @param {() => void} [callBack] - Called when the import is finished.
+	 * @param {() => void} [callBack] - Called when the welcome page request finishes.
 	 */
 	accountImport(category?: string, callBack?: () => void) {
 		const spaceId = S.Common.space;
-		const usecases = {
-			team: I.Usecase.GetStartedTeam,
-			friends: I.Usecase.GetStartedFriends,
-			community: I.Usecase.GetStartedCommunity,
-			private: I.Usecase.GetStartedPrivate,
-		};
-		const usecase = usecases[category] || I.Usecase.GetStartedPrivate;
-
-		C.ObjectImportUseCase(spaceId, usecase, (message: any) => {
-			if (message.startingId) {
-				S.Auth.startingId.set(spaceId, message.startingId);
+		const details = { name: translate('marginWelcome'), description: translate('marginWelcomeHint') };
+		C.ObjectCreate(details, [], '', J.Constant.typeKey.page, spaceId, (message: any) => {
+			if (message.objectId) {
+				S.Auth.startingId.set(spaceId, message.objectId);
 			};
 
-			analytics.event('CreateSpace', { middleTime: message.middleTime, usecase, spaceType: I.SpaceType.Data });
+			analytics.event('CreateSpace', { middleTime: message.middleTime, category, spaceType: I.SpaceType.Data });
 			callBack?.();
 		});
 	};

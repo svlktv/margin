@@ -175,6 +175,7 @@ async fn tickets(
             .filter(|ticket| {
                 text.is_empty()
                     || ticket.title.to_lowercase().contains(&text)
+                    || ticket.description.to_lowercase().contains(&text)
                     || format!("sd-{}", ticket.id).contains(&text)
                     || (user.role.staff() && ticket.author.name.to_lowercase().contains(&text))
             })
@@ -287,7 +288,7 @@ async fn patch_ticket(
             return Err(Fault::conflict());
         }
         let status = input.status.filter(|status| *status != ticket.status);
-        if status.is_some_and(|status| !ticket.status.transitions(staff).contains(&status)) {
+        if status.is_some_and(|status| !ticket.allowed_statuses(&user).contains(&status)) {
             return Err(Fault::conflict());
         }
         let assignee = input
@@ -353,6 +354,8 @@ async fn patch_ticket(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct NewReply {
+    status: Option<Status>,
+    revision: Option<u64>,
     body: String,
     #[serde(default)]
     internal: bool,
@@ -397,12 +400,33 @@ async fn reply(
         let ticket = data.tickets.get_mut(&id).expect("authorized ticket");
         let time = now();
         let is_author = ticket.author.id == user.id;
-        if is_author && !input.internal && ticket.status == Status::WaitingResponse {
-            ticket.status = Status::InProgress;
+        let next = if let Some(status) = input.status {
+            if !user.role.staff() {
+                return Err(Fault::forbidden());
+            }
+            if input.internal
+                || body.is_empty()
+                || !matches!(status, Status::WaitingResponse | Status::Done)
+            {
+                return Err(Fault::invalid());
+            }
+            if input.revision != Some(ticket.revision)
+                || !ticket.allowed_statuses(&user).contains(&status)
+            {
+                return Err(Fault::conflict());
+            }
+            Some(status)
+        } else if is_author && !input.internal && ticket.status == Status::WaitingResponse {
+            Some(Status::InProgress)
+        } else {
+            None
+        };
+        if let Some(status) = next {
+            ticket.status = status;
             ticket.events.push(Event {
                 actor: user.clone(),
                 created_at: time,
-                status: Some(Status::InProgress),
+                status: Some(status),
                 assignee: None,
                 priority: None,
             });
@@ -505,8 +529,8 @@ async fn create_user(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct UserChange {
-    role: Role,
-    active: bool,
+    role: Option<Role>,
+    active: Option<bool>,
 }
 
 async fn patch_user(
@@ -518,9 +542,11 @@ async fn patch_user(
     run(store, headers, true, move |data, user| {
         admin(&user)?;
         let account = data.accounts.get(&id).ok_or_else(Fault::missing)?;
+        let role = input.role.unwrap_or(account.user.role);
+        let active = input.active.unwrap_or(account.user.active);
         if account.user.role == Role::Admin
             && account.user.active
-            && (input.role != Role::Admin || !input.active)
+            && (role != Role::Admin || !active)
             && !data.accounts.values().any(|other| {
                 other.user.id != id && other.user.active && other.user.role == Role::Admin
             })
@@ -528,15 +554,20 @@ async fn patch_user(
             return Err(Fault::conflict());
         }
         let account = data.accounts.get_mut(&id).expect("known account");
-        account.user.role = input.role;
-        account.user.active = input.active;
-        if !input.active || !input.role.staff() {
+        account.user.role = role;
+        account.user.active = active;
+        let updated = account.user.clone();
+        if !active || !role.staff() {
+            let mut available = Vec::new();
             for ticket in data
                 .tickets
                 .values_mut()
                 .filter(|ticket| ticket.assignee.as_deref() == Some(id.as_str()))
             {
                 ticket.assignee = None;
+                if !matches!(ticket.status, Status::Done | Status::Closed) {
+                    available.push(ticket.id);
+                }
                 ticket.revision += 1;
                 ticket.updated_at = now();
                 ticket.events.push(Event {
@@ -547,8 +578,11 @@ async fn patch_user(
                     priority: None,
                 });
             }
+            for ticket_id in available {
+                data.notify(ticket_id, data.team(&user.id), NoticeKind::Unassigned);
+            }
         }
-        ok(json!(account.user))
+        ok(json!(updated))
     })
     .await
 }

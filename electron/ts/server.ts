@@ -216,7 +216,7 @@ export class Server {
 						console.log('[Server]: Failed to save log file', log);
 					};
 
-					dialog.showErrorBox('Margin helper crashed', 'You will be redirected to the crash log file. You can send it to Anytype developers by creating issue at https://community.anytype.io');
+					dialog.showErrorBox('Margin helper crashed', 'Margin will open the crash log file.');
 					shell.showItemInFolder(log);
 
 					app.exit(0);

@@ -66,7 +66,7 @@ export const installNativeMessagingHost = (): void => {
 const buildManifestForBrowserKey = (key: string): any => {
 	const base: any = {
 		name: APP_NAME,
-		description: 'Anytype desktop <-> web clipper bridge',
+		description: 'Margin desktop <-> web clipper bridge',
 		type: 'stdio',
 		path: getManifestPath(),
 	};

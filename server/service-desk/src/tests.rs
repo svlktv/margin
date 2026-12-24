@@ -210,18 +210,38 @@ async fn workflow_and_account_changes_apply_to_live_keys_and_survive_restart() {
         .0,
         StatusCode::CONFLICT
     );
+    let (_, colleague) = user(&app, "Colleague", "specialist").await;
+    let attempt = json!({"revision": 2, "status": "done"});
+    assert_eq!(
+        request(&app, "PATCH", &private, &colleague, attempt)
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    let response = json!({"body":"Public message", "revision": 2, "status":"waiting_response"});
+    let (code, result) = request(
+        &app,
+        "POST",
+        &format!("{private}/replies"),
+        &staff,
+        response.clone(),
+    )
+    .await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(result["data"]["status"], "waiting_response");
     assert_eq!(
         request(
             &app,
-            "PATCH",
-            &private,
+            "POST",
+            &format!("{private}/replies"),
             &staff,
-            json!({ "revision": 2, "status": "waiting_response" })
+            response
         )
         .await
         .0,
-        StatusCode::OK
+        StatusCode::CONFLICT
     );
+
     let (_, value) = request(
         &app,
         "POST",
@@ -231,18 +251,30 @@ async fn workflow_and_account_changes_apply_to_live_keys_and_survive_restart() {
     )
     .await;
     assert_eq!(value["data"]["status"], "in_progress");
+    let response = json!({"body":"Public message", "revision": 4, "status":"done"});
+    let (code, result) = request(
+        &app,
+        "POST",
+        &format!("{private}/replies"),
+        &staff,
+        response.clone(),
+    )
+    .await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(result["data"]["status"], "done");
     assert_eq!(
         request(
             &app,
-            "PATCH",
-            &private,
+            "POST",
+            &format!("{private}/replies"),
             &staff,
-            json!({ "revision": 4, "status": "done" })
+            response
         )
         .await
         .0,
-        StatusCode::OK
+        StatusCode::CONFLICT
     );
+
     assert_eq!(
         request(
             &app,
@@ -295,6 +327,77 @@ async fn workflow_and_account_changes_apply_to_live_keys_and_survive_restart() {
     let restart = self::app(&directory);
     let (_, value) = request(&restart, "GET", &private, &owner, Value::Null).await;
     assert_eq!(value["data"]["status"], "closed");
-    assert_eq!(value["data"]["replies"][0]["body"], "Details supplied");
+    assert_eq!(value["data"]["replies"].as_array().unwrap().len(), 3);
+    assert_eq!(value["data"]["replies"][1]["body"], "Details supplied");
     assert_eq!(value["data"]["assignee"], Value::Null);
+}
+
+#[tokio::test]
+async fn account_changes_keep_independent_fields_and_update_live_permissions() {
+    let directory = TempDir::new().unwrap();
+    let app = app(&directory);
+    let (_, root) = request(&app, "GET", "/me", ADMIN, Value::Null).await;
+    let root_path = format!("/users/{}", root["data"]["id"].as_str().unwrap());
+    for change in [json!({"active": false}), json!({"role": "employee"})] {
+        assert_eq!(
+            request(&app, "PATCH", &root_path, ADMIN, change).await.0,
+            StatusCode::CONFLICT
+        );
+    }
+    let (_, second) = user(&app, "Backup", "admin").await;
+    let (_, author) = user(&app, "Author", "employee").await;
+    let (id, member) = user(&app, "Member", "employee").await;
+    let path = format!("/users/{id}");
+    let task = ticket(&app, &author, "New task").await;
+    for role in ["employee", "specialist"] {
+        let (_, changed) = request(&app, "PATCH", &path, ADMIN, json!({"role": role})).await;
+        assert_eq!(changed["data"]["role"], role);
+        assert_eq!(changed["data"]["active"], true);
+        for (method, url, data) in [
+            ("GET", "/users", Value::Null),
+            ("POST", "/users", json!({"name": "New", "role": "employee"})),
+            ("PATCH", path.as_str(), json!({"active": false})),
+            ("POST", &format!("{path}/access-key"), Value::Null),
+        ] {
+            assert_eq!(
+                request(&app, method, url, &member, data).await.0,
+                StatusCode::FORBIDDEN
+            );
+        }
+        let (_, list) = request(&app, "GET", "/tickets", &member, Value::Null).await;
+        assert_eq!(
+            list["data"].as_array().unwrap().len(),
+            usize::from(role == "specialist")
+        );
+    }
+    let claim = json!({"revision": 1, "assignee": id, "status":"in_progress"});
+    assert_eq!(
+        request(&app, "PATCH", &task, &member, claim).await.0,
+        StatusCode::OK
+    );
+    let (_, disabled) = request(&app, "PATCH", &path, ADMIN, json!({"active": false})).await;
+    assert_eq!(disabled["data"]["role"], "specialist");
+    let (_, queue) = request(
+        &app,
+        "GET",
+        "/tickets?unassigned=true",
+        &second,
+        Value::Null,
+    )
+    .await;
+    assert_eq!(queue["data"][0]["title"], "New task");
+    let (_, notices) = request(&app, "GET", "/notifications", &second, Value::Null).await;
+    assert_eq!(notices["data"][0]["kind"], "unassigned");
+    let (_, changed) = request(&app, "PATCH", &path, &second, json!({"role": "employee"})).await;
+    assert_eq!(changed["data"]["active"], false);
+    assert_eq!(
+        request(&app, "GET", "/me", &member, Value::Null).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (_, active) = request(&app, "PATCH", &path, ADMIN, json!({"active": true})).await;
+    assert_eq!(active["data"]["role"], "employee");
+    assert_eq!(
+        request(&app, "GET", &task, &member, Value::Null).await.0,
+        StatusCode::NOT_FOUND
+    );
 }

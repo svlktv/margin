@@ -1,7 +1,7 @@
 export type DeskRole = 'employee' | 'specialist' | 'admin';
 export type DeskStatus = 'waiting_support' | 'in_progress' | 'waiting_response' | 'done' | 'closed';
 export type DeskPriority = 'low' | 'normal' | 'high' | 'critical';
-export type DeskNoticeKind = 'new_ticket' | 'reply' | 'assigned' | 'status_changed';
+export type DeskNoticeKind = 'new_ticket' | 'reply' | 'assigned' | 'unassigned' | 'status_changed';
 
 export interface DeskPerson { id: string; name: string }
 export interface DeskUser extends DeskPerson { role: DeskRole; active: boolean }

@@ -54,9 +54,9 @@ describe('the AI apps nudge notification (§5.9)', () => {
 		const one = nudge({ appId: 'cursor', appName: 'Cursor', count: 1 });
 		const many = nudge({ appId: 'claude-desktop', appName: 'Claude Desktop', count: 3 });
 
-		expect(one.title).toBe('Use Anytype in Cursor');
-		expect(one.text).toBe('Anytype found Cursor on this computer. Connect it to use your spaces there.');
-		expect(many.title).toBe('Use Anytype in Claude Desktop');
+		expect(one.title).toBe('Use Margin in Cursor');
+		expect(one.text).toBe('Margin found Cursor on this computer. Connect it to use your channels there.');
+		expect(many.title).toBe('Use Margin in Claude Desktop');
 		expect(many.text).toBe(t('notificationAiConnectSuccessTextMany'));
 	});
 

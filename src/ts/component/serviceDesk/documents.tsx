@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { observer } from 'mobx-react-lite';
-import { Icon, IconObject, ObjectName } from 'Component';
+import { Loader, Icon, IconObject, ObjectName } from 'Component';
 import * as I from 'Interface';
 import { isReportSpace } from 'Lib/reportSpace';
 import type { DeskDocument } from 'Lib/serviceDeskProtocol';
@@ -10,15 +10,15 @@ const isDocument = (object: any) => object && U.Object.getPageLayouts().includes
 	&& !String(object.source || '').startsWith('urn:margin:daily-report:');
 
 export const DeskDocumentLink = observer(({ document, onRemove }: { document: DeskDocument; onRemove?: () => void }) => {
-	const [ object, setObject ] = useState<any>(null);
+	const [ object, setObject ] = useState<any>(undefined);
 	const space = U.Space.getSpaceviewBySpaceId(document.spaceId);
 	const canLookUp = !!space?.isLocalOk && !space.isAccountDeleted && !space.isAccountRemoving && !isReportSpace(space);
 	useEffect(() => {
-		setObject(null);
+		setObject(undefined);
 		if (!canLookUp) return;
 		let active = true;
 		U.Object.getById(document.id, { spaceId: document.spaceId, keys: [ 'source' ] }, value => {
-			if (active && isDocument(value)) setObject(value);
+			if (active) setObject(isDocument(value) ? value : null);
 		});
 		return () => { active = false; };
 	}, [ document.id, document.spaceId, canLookUp ]);
@@ -32,7 +32,7 @@ export const DeskDocumentLink = observer(({ document, onRemove }: { document: De
 	return (
 		<span className="deskDocument">
 			<button className="deskDocumentLink" type="button" onClick={open} disabled={!available}>
-				{available ? <><IconObject object={object} size={16} /><ObjectName object={object} /></>
+				{canLookUp && (object === undefined) ? <Loader /> : available ? <><IconObject object={object} size={16} /><ObjectName object={object} /></>
 					: <><Icon name="common/lock" />{translate('marginDeskDocumentUnavailable')}</>}
 			</button>
 			{onRemove ? <button type="button" className="deskIconButton" aria-label={translate('marginDeskRemoveDocument')} onClick={onRemove}><Icon name="common/close" /></button> : null}

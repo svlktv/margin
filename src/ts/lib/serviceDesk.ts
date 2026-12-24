@@ -45,7 +45,7 @@ export async function connectDesk (accountId: string, address: string, key: stri
 		throw new Error(translate('marginDeskCredentials'));
 	};
 	const reply = await transport<DeskUser>(connection, { path: '/me' }).catch(() => null);
-	if (reply?.status !== 200 || !reply.data) throw new Error(deskError(reply?.status));
+	if (reply?.status !== 200 || !reply.data) throw Object.assign(new Error(deskError(reply?.status)), { status: reply?.status });
 	if (S.Auth.account?.id !== accountId) return;
 	restored.add(accountId);
 	if (!inBrowser()) {
@@ -107,7 +107,7 @@ export async function callDesk<T> (accountId: string, request: DeskRequest, sign
 		throw new DOMException('Service Desk session changed', 'AbortError');
 	};
 	if (reply?.status === 401) publish(accountId);
-	if (!reply || reply.status < 200 || reply.status >= 300) throw new Error(deskError(reply?.status));
+	if (!reply || reply.status < 200 || reply.status >= 300) throw Object.assign(new Error(deskError(reply?.status)), { status: reply?.status });
 	if (typeof reply.unread === 'number' && reply.unread !== current.unread) publish(accountId, { ...current, unread: reply.unread });
 	if (request.path === '/me' && reply.data) {
 		const user = reply.data as DeskUser;
