@@ -68,7 +68,7 @@ export function requestTeamDesk<T> (accountId: string, request: DeskRequest, sig
 async function sendDesk<T> (origin: string, headers: Record<string, string>, credentials: RequestCredentials,
 	request: DeskRequest, signal: AbortSignal | undefined, transport: typeof fetch): Promise<DeskResponse<T>> {
 	const [ pathname ] = request.path.split('?');
-	if (!/^\/(?:me|session|common-spaces?|queues|members|library|staff|tickets(?:\/\d+(?:\/(?:replies|participants))?)?|users(?:\/[a-f0-9-]+(?:\/access-key)?)?|notifications(?:\/\d+)?)$/.test(pathname)) {
+	if (!/^\/(?:me|session|common-spaces?|team-directory|queues|members|library|staff|tickets(?:\/\d+(?:\/(?:replies|participants))?)?|users(?:\/[a-f0-9-]+(?:\/access-key)?)?|notifications(?:\/\d+)?)$/.test(pathname)) {
 		throw new Error('path');
 	};
 	if (request.method && ![ 'GET', 'POST', 'PATCH' ].includes(request.method)) throw new Error('method');

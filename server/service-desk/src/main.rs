@@ -824,6 +824,7 @@ fn router(store: App, origins: Vec<HeaderValue>) -> Router {
                 "/common-space",
                 get(team::common_space).post(team::register_space),
             )
+            .route("/team-directory", get(team::directory))
             .route("/common-spaces", post(team::register_space))
             .route("/users", get(users))
     } else {

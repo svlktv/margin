@@ -728,6 +728,12 @@ async fn common_space_is_shared_before_desk_onboarding_and_survives_restart() {
     )
     .await;
     assert_eq!(user["librarySpaceId"], "team");
+    member(&app, "member2", "GET", "/team-directory", Value::Null, 403).await;
+    let directory = member(&app, "member1", "GET", "/team-directory", Value::Null, 200).await;
+    assert_eq!(
+        directory["profile-member2"],
+        json!({"name":"Pat","login":"member2"})
+    );
 }
 
 #[test]

@@ -288,6 +288,33 @@ pub(super) struct CommonSpace {
     invite_key: String,
 }
 
+// Team owners can identify participants while Heart is still syncing display names.
+// This permission belongs to the team owner, independent of ticket management.
+pub(super) async fn directory(State(store): State<App>, headers: HeaderMap) -> JsonResult {
+    let Identity::Member { login, .. } = Identity::from_headers(&store, &headers)? else {
+        return Err(Fault::forbidden());
+    };
+    if store.team_admin.as_ref() != Some(&login) {
+        return Err(Fault::forbidden());
+    }
+    tokio::task::spawn_blocking(move || {
+        store.read_owned(|data| {
+            let mut entries = serde_json::Map::new();
+            for account in data.accounts.values() {
+                if let (Some(profile), Some(login)) = (&account.profile, &account.login) {
+                    entries.insert(
+                        profile.clone(),
+                        json!({"name": account.user.name, "login": login}),
+                    );
+                }
+            }
+            ok(Value::Object(entries))
+        })
+    })
+    .await
+    .map_err(Fault::database)?
+}
+
 pub(super) async fn common_space(State(store): State<App>, headers: HeaderMap) -> JsonResult {
     let Identity::Member { login, .. } = Identity::from_headers(&store, &headers)? else {
         return Err(Fault::forbidden());

@@ -1,5 +1,6 @@
+import { requestTeamDesk } from 'Lib/serviceDeskProtocol';
 import { isCommonSpace } from 'Lib/commonSpace';
-import React, { forwardRef, useState, useRef, useEffect } from 'react';
+import React, { forwardRef, useState, useRef, useEffect, useMemo } from 'react';
 import { Label, Icon, Button, IconObject, ObjectName } from 'Component';
 import * as I from 'Interface';
 
@@ -16,6 +17,21 @@ const Members = forwardRef<I.PageRef, Props>((props, ref) => {
 	const { space } = S.Common;
 	const spaceview = U.Space.getSpaceview();
 	const participant = U.Space.getParticipant();
+	const accountId = S.Auth.account?.id;
+	const [ directory, setDirectory ] = useState<Record<string, { name: string; login: string }>>({});
+	const profiles = useMemo(() => new Map(Object.entries(directory).map(([ identity, profile ]) =>
+		[ U.Space.getParticipantId(space, identity), profile ] as const)), [ space, directory ]);
+	const loadDirectory = participant?.isOwner && isCommonSpace(space);
+
+	useEffect(() => {
+		setDirectory({});
+		if (!loadDirectory) return;
+		const controller = new AbortController();
+		requestTeamDesk<typeof directory>(accountId, { path: '/team-directory' }, controller.signal)
+			.then(({ data }) => { if (data && !controller.signal.aborted) setDirectory(data); })
+			.catch(() => {});
+		return () => controller.abort();
+	}, [ accountId, space, loadDirectory ]);
 	const nodeRef = useRef(null);
 	const isOwner = U.Space.isMyOwner();
 	const canModerate = U.Space.canMyParticipantModerate();
@@ -83,7 +99,8 @@ const Members = forwardRef<I.PageRef, Props>((props, ref) => {
 			const s = search.toLowerCase();
 
 			list = list.filter(it => {
-				return it.name?.toLowerCase().includes(s) || it.globalName?.toLowerCase().includes(s);
+				const profile = profiles.get(it.id);
+				return [ it.name, it.globalName, profile?.name, profile?.login ].some(value => value?.toLowerCase().includes(s));
 			});
 		};
 
@@ -256,6 +273,9 @@ const Members = forwardRef<I.PageRef, Props>((props, ref) => {
 	const Member = (item: any) => {
 		const { id, permissions, status, isActive, isDeclined, isRemoved, isJoining, globalName } = item;
 		const isCurrent = id == participant?.id;
+		const profile = profiles.get(item.id);
+		const display = !item.name && profile ? { ...item, name: profile.name || profile.login } : item;
+		const subtitle = profile?.login && (profile.login !== display.name) ? profile.login : globalName;
 
 		let button = null;
 
@@ -292,8 +312,8 @@ const Members = forwardRef<I.PageRef, Props>((props, ref) => {
 				<div className="side left" onClick={e => U.Object.openEvent(e, item)} onAuxClick={e => U.Object.openEvent(e, item)}>
 					<IconObject size={48} object={item} />
 					<div className="text">
-						<ObjectName object={item} withPronoun={item.id == participant?.id} withBadge={true} />
-						{globalName ? <Label className="anyId" text={globalName} /> : ''}
+						<ObjectName object={display} withPronoun={isCurrent} withBadge={true} />
+						{subtitle ? <Label className="anyId" text={subtitle} /> : ''}
 					</div>
 				</div>
 				<div className="side right">
