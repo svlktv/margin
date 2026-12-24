@@ -52,6 +52,8 @@ with database() as db:
         CREATE TABLE IF NOT EXISTS attempts (ip TEXT PRIMARY KEY, count INTEGER, expires INTEGER);
     """)
     db.execute("BEGIN IMMEDIATE")
+    if "last_seen" not in {row["name"] for row in db.execute("PRAGMA table_info(users)")}:
+        db.execute("ALTER TABLE users ADD COLUMN last_seen INTEGER NOT NULL DEFAULT 0")
     fingerprint = hashlib.sha256(Path(ROOT, "config/key").read_bytes()).hexdigest()
     binding = db.execute("SELECT key_id,owner FROM installation WHERE id=1").fetchone()
     if binding:
@@ -81,7 +83,14 @@ def policy(db):
 
 
 def ready(user):
-    return Path(ROOT, "status", user["slot"]).is_file()
+    # Only authenticated requests renew a lease. The application polls /team/profile
+    # while a workspace is open, even when the user is reading without typing.
+    now = int(time.time())
+    marker = Path(ROOT, "status", user["slot"])
+    if user["last_seen"] <= now - 5 or not marker.is_file():
+        with database() as db:
+            db.execute("UPDATE users SET last_seen=? WHERE slot=? AND enabled=1", (now, user["slot"]))
+    return marker.is_file()
 
 
 @app.before_request
@@ -204,6 +213,7 @@ def check():
 def profile():
     if not g.user or request.headers.get("X-Margin-Client") != "web":
         abort(403)
+    ready(g.user)
     if request.method == "GET":
         return jsonify(login=g.user["login"], desk=bool(g.user["desk"]), owner=g.user["login"] == OWNER, profile=g.user["profile"])
     body = request.get_json()

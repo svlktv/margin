@@ -2,6 +2,7 @@
 import base64
 import fcntl
 import hashlib
+import ipaddress
 import json
 from getpass import getpass
 from html import escape
@@ -32,6 +33,105 @@ def save(path, data, mode=0o600):
     temp.replace(path)
 
 
+def settings():
+    path = ROOT / ".env"
+    if not path.exists():
+        path = DATA / ".env"
+    if not path.exists():
+        return {}
+    values = {}
+    for line in path.read_text().splitlines():
+        key, sep, value = line.strip().partition("=")
+        if sep and not key.startswith("#"):
+            values[key.strip()] = value.strip().strip("'\"")
+    return values
+
+
+def configure_docker():
+    # Pin CLI, Compose, backups and the offline runner to the same local daemon.
+    config = settings()
+    endpoint = os.getenv("DOCKER_HOST") or config.get("DOCKER_HOST")
+    socket = os.getenv("MARGIN_DOCKER_SOCKET") or config.get("MARGIN_DOCKER_SOCKET")
+    if not endpoint and not socket:
+        endpoint = subprocess.check_output(
+            ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], text=True
+        ).strip()
+    if not endpoint and not socket:
+        raise ValueError("Укажите DOCKER_HOST или MARGIN_DOCKER_SOCKET")
+    if endpoint:
+        if not endpoint.startswith("unix://"):
+            raise ValueError("Margin требует локальный DOCKER_HOST=unix:///путь/docker.sock")
+        path = endpoint.removeprefix("unix://")
+        if socket and path != socket:
+            raise ValueError("DOCKER_HOST и MARGIN_DOCKER_SOCKET указывают на разные сокеты")
+        socket = path
+    if not Path(socket).is_absolute() or not Path(socket).is_socket() or ":" in socket:
+        raise ValueError("Проверьте путь к Docker Socket")
+    os.environ.pop("DOCKER_CONTEXT", None)
+    os.environ.update(DOCKER_HOST="unix://" + socket, MARGIN_DOCKER_SOCKET=socket,
+                      MARGIN_DOCKER=shutil.which("docker"), MARGIN_ROOT=str(ROOT))
+    info = json.loads(subprocess.check_output(["docker", "info", "--format", "{{json .}}"]))
+    rootless = "name=rootless" in info["SecurityOptions"]
+    required = os.environ.get("MARGIN_REQUIRE_ROOTLESS", config.get("MARGIN_REQUIRE_ROOTLESS", "0"))
+    if required not in ("0", "1"):
+        raise ValueError("MARGIN_REQUIRE_ROOTLESS должен быть 0 или 1")
+    if (required == "1" or config.get("MARGIN_REQUIRE_ROOTLESS") == "1") and (not rootless or os.geteuid() == 0):
+        raise ValueError("Требуется Rootless Docker. Проверьте DOCKER_HOST")
+    if rootless and (info.get("CgroupVersion") != "2" or info.get("CgroupDriver") != "systemd"):
+        print("Для лимитов Rootless Docker нужны cgroup v2 и systemd", file=sys.stderr)
+
+
+def configure_services():
+    config = settings()
+
+    def option(key, default):
+        return os.environ.get(key) or config.get(key) or default
+
+    external = option("MARGIN_EXTERNAL_PROXY", "0")
+    if external not in ("0", "1"):
+        raise ValueError("MARGIN_EXTERNAL_PROXY должен быть 0 или 1")
+    if external == "1":
+        origin = config["MARGIN_WEB_ORIGIN"]
+        if not re.fullmatch(r"https://[a-z0-9.-]+(:[0-9]+)?", origin):
+            raise ValueError("Для внешнего прокси нужен MARGIN_WEB_ORIGIN=https://домен")
+        os.environ["MARGIN_WEB_SITE"] = "http://" + origin[8:].split(":")[0]
+        os.environ["MARGIN_HTTP_BIND"] = option("MARGIN_HTTP_BIND", "127.0.0.1:18080")
+        TEAM[:] = ["docker", "compose", "-f", "compose.yml", "-f", "proxy.yml", "-p", "marginteam"]
+    for key in (["MARGIN_HTTP_BIND"] if external == "1" else ["MARGIN_HTTP_BIND", "MARGIN_HTTPS_BIND"]):
+        bind = option(key, "")
+        if bind:
+            address, _, port = bind.rpartition(":")
+            ipaddress.ip_address(address.strip("[]"))
+            if not port.isdecimal() or not 1 <= int(port) <= 65535:
+                raise ValueError("Проверьте IP и порт " + key)
+
+    memory = option("MARGIN_USER_MEMORY_MB", "1024")
+    cpu = option("MARGIN_USER_CPUS", "1")
+    idle = option("MARGIN_IDLE_SECONDS", "0")
+    if not memory.isdecimal() or not 128 <= int(memory) <= 1048576:
+        raise ValueError("MARGIN_USER_MEMORY_MB должен быть целым числом от 128 до 1048576")
+    if not re.fullmatch(r"[0-9]+(?:[.][0-9]{1,2})?", cpu) or not 0.01 <= float(cpu) <= 1024:
+        raise ValueError("MARGIN_USER_CPUS должен быть числом от 0.01 до 1024")
+    if not idle.isdecimal() or (int(idle) and int(idle) < 30):
+        raise ValueError("MARGIN_IDLE_SECONDS должен быть 0 или не менее 30 секунд")
+    os.environ.update(MARGIN_USER_MEMORY_MB=memory, MARGIN_USER_CPUS=cpu, MARGIN_IDLE_SECONDS=idle)
+
+
+def verify_limits():
+    memory, cpu = os.environ["MARGIN_USER_MEMORY_MB"], os.environ["MARGIN_USER_CPUS"]
+    try:
+        run("docker", "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
+            "--memory", memory + "m", "--cpus", cpu, "--pids-limit", "192",
+            PORTAL, "python", "limits.py", memory, cpu)
+    except subprocess.CalledProcessError as exc:
+        raise ValueError("Не подтверждены лимиты RAM и CPU. Для Rootless Docker нужны cgroup v2, "
+                         "systemd и Delegate=cpu memory pids для user@UID.service") from exc
+
+
+def configured():
+    return bool(settings().get("MARGIN_DESK_TEAM_ADMIN"))
+
+
 def initialize(domain, admin, password, confirm):
     for project in ("marginteam", "marginsync"):
         label = f"label=com.docker.compose.project={project}"
@@ -58,7 +158,14 @@ def initialize(domain, admin, password, confirm):
     config.chmod(0o755)
     save(config / "key", base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(), 0o444)
     save(config / "owner", digest, 0o444)
-    save(ROOT / ".env", f"""MARGIN_WEB_SITE={domain}
+    # A shared-host deployment may already have a .env with transport settings.
+    path = ROOT / ".env"
+    options = path.read_text().rstrip() + "\n" if path.exists() else ""
+    if os.getenv("MARGIN_REQUIRE_ROOTLESS") == "1" and "MARGIN_REQUIRE_ROOTLESS" not in settings():
+        options += "MARGIN_REQUIRE_ROOTLESS=1\n"
+    if "DOCKER_HOST" not in settings() and "MARGIN_DOCKER_SOCKET" not in settings():
+        options += "DOCKER_HOST=" + os.environ["DOCKER_HOST"] + "\n"
+    save(path, options + f"""MARGIN_WEB_SITE={domain}
 MARGIN_WEB_ORIGIN=https://{domain}
 MARGIN_DESK_TEAM_ADMIN={admin}
 MARGIN_ROOT='{ROOT}'
@@ -135,7 +242,7 @@ PORTAL = "margin-team-portal:0.2"
 STATE = [".env", "config", "sync/.env", "sync/etc", "sync/storage"]
 
 
-VERSION = "0.2.4"
+VERSION = "0.2.5"
 BOOTSTRAP = Path(sys.argv[0]).name == "margin-update"
 DATA = ROOT.with_name(ROOT.name + "-data")
 
@@ -181,7 +288,7 @@ def check_installation():
         if installed.exists() and installed.read_text() != checksum(DATA / "config/key"):
             raise ValueError("Ключ установки изменился. Проверьте каталог данных")
         inventory(profiles_only=True)
-    if (DATA / ".env").exists() and not (DATA / "config/key").exists():
+    if configured() and not (DATA / "config/key").exists():
         raise ValueError("Отсутствует ключ установки")
 
 
@@ -346,7 +453,8 @@ def restore(path):
         env = (ROOT / ".env").read_text()
         env = re.sub("^MARGIN_ROOT=.*$", lambda _: f"MARGIN_ROOT='{ROOT}'", env, flags=re.M)
         env = re.sub("^MARGIN_DOCKER=.*$", f"MARGIN_DOCKER='{shutil.which('docker')}'", env, flags=re.M)
-        save(ROOT / ".env", env)
+        env = re.sub(r"^(?:DOCKER_HOST|MARGIN_DOCKER_SOCKET)=.*\n?", "", env, flags=re.M)
+        save(ROOT / ".env", env.rstrip() + "\nDOCKER_HOST=" + os.environ["DOCKER_HOST"] + "\n")
         if set(inventory()) != set(created):
             raise ValueError("Состав хранилищ не совпадает с копией")
         # Restoring an old snapshot must not bring old sessions or reset codes back.
@@ -453,7 +561,7 @@ def wizard():
         server.failed = False
         print("На удалённом сервере используйте перенаправление SSH -L 17642:127.0.0.1:17642")
         print(f"Откройте мастер в браузере — http://{host}{path}", flush=True)
-        while not (ROOT / ".env").exists():
+        while not configured():
             server.handle_request()
         if server.failed:
             raise ValueError("После устранения ошибки повторите ./margin-server")
@@ -483,6 +591,7 @@ def main():
     if not os.path.samestat(os.fstat(lock.fileno()), lock_path.stat()):
         raise ValueError("Неверная блокировка установки")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    configure_docker()
     attach_data()
     if command == ["restore"]:
         restore(location)
@@ -490,7 +599,7 @@ def main():
         return
     if command not in (["stop"], ["inventory"]):
         check_installation()
-    if not (ROOT / ".env").exists():
+    if not configured():
         if command == ["install"]:
             wizard()
             return
@@ -500,6 +609,10 @@ def main():
                    getpass("Пароль владельца (минимум 12 символов): "), getpass("Повторите пароль: "))
         command = ["install"]
     if command == ["update"]:
+        configure_services()
+        # Earlier standalone bootstraps use an image without limits.py.
+        if not BOOTSTRAP:
+            verify_limits()
         update(lock)
         return
     if command == ["backup"]:
@@ -523,6 +636,8 @@ def launch(load_images):
     (ROOT / "bin/server").chmod(0o755)
     if load_images:
         run("docker", "load", "-i", "images.tar")
+    configure_services()
+    verify_limits()
     if not (SYNC / ".env").exists():
         if (SYNC / "storage").exists():
             raise ValueError("Восстановите sync/.env из резервной копии")

@@ -421,10 +421,9 @@ index 3ecf549..ba28688 100644
  		return response(pb.RpcObjectCreateResponseError_UNKNOWN_ERROR, "", nil, err)
 diff --git a/core/marginreport/worker.go b/core/marginreport/worker.go
 new file mode 100644
-index 0000000..2277811
 --- /dev/null
 +++ b/core/marginreport/worker.go
-@@ -0,0 +1,242 @@
+@@ -0,0 +1,299 @@
 +// Package marginreport maintains private daily drafts for an authenticated account.
 +package marginreport
 +
@@ -442,7 +441,9 @@ index 0000000..2277811
 +	"github.com/anyproto/anytype-heart/core/block/editor/state"
 +	"github.com/anyproto/anytype-heart/core/block/object/objectcreator"
 +	"github.com/anyproto/anytype-heart/core/domain"
++	"github.com/anyproto/anytype-heart/core/syncstatus/spacesyncstatus"
 +	"github.com/anyproto/anytype-heart/core/wallet"
++	"github.com/anyproto/anytype-heart/pb"
 +	"github.com/anyproto/anytype-heart/pkg/lib/bundle"
 +	"github.com/anyproto/anytype-heart/pkg/lib/database"
 +	"github.com/anyproto/anytype-heart/pkg/lib/localstore/objectstore"
@@ -460,21 +461,30 @@ index 0000000..2277811
 +var log = logging.Logger(CName)
 +
 +type Worker struct {
-+	spaces  space.Service
-+	creator objectcreator.Service
-+	store   objectstore.ObjectStore
-+	ledger  string
-+	title   string
-+	author  string
-+	mu      sync.Mutex
-+	cancel  context.CancelFunc
-+	stopped chan struct{}
++	spaces     space.Service
++	loaded     spacesyncstatus.SpaceIdGetter
++	syncStatus spacesyncstatus.Updater
++	creator    objectcreator.Service
++	store      objectstore.ObjectStore
++	ledger     string
++	title      string
++	author     string
++	mu         sync.Mutex
++	cancel     context.CancelFunc
++	stopped    chan struct{}
 +}
 +
 +func (*Worker) Name() string { return CName }
 +
 +func (w *Worker) Init(a *app.App) error {
 +	w.spaces = app.MustComponent[space.Service](a)
++	if os.Getenv("MARGIN_IDLE_PROBE") == "1" {
++		w.loaded = app.MustComponent[spacesyncstatus.SpaceIdGetter](a)
++		w.syncStatus = app.MustComponent[spacesyncstatus.Updater](a)
++		if err := os.WriteFile(activeMarker, nil, 0600); err != nil {
++			return fmt.Errorf("mark active session: %w", err)
++		}
++	}
 +	w.creator = app.MustComponent[objectcreator.Service](a)
 +	w.store = app.MustComponent[objectstore.ObjectStore](a)
 +	account := a.MustComponent(wallet.CName).(wallet.Wallet)
@@ -487,24 +497,70 @@ index 0000000..2277811
 +	return nil
 +}
 +
++// Only the offline runner requests a probe, after the last client goes away.
++// This handshake runs between report jobs, so a report in progress delays sleep.
++const activeMarker = "/tmp/margin-active"
++const probeMarker = "/tmp/margin-probe"
++const readyMarker = "/tmp/margin-synced"
++
++func (w *Worker) probe(request, confirmation string) {
++	if w.loaded == nil {
++		return
++	}
++	nonce, err := os.ReadFile(request)
++	if err != nil || len(nonce) != 32 {
++		return
++	}
++	// A prior confirmation must not survive a subsequent busy result.
++	os.Remove(confirmation)
++	ids := w.loaded.AllLoadedSpaceIds()
++	if len(ids) == 0 {
++		return
++	}
++	for _, id := range ids {
++		state, checked, err := w.syncStatus.SpaceStatus(id)
++		if err != nil || !checked || state == nil || state.Status != pb.EventSpace_Synced ||
++			state.SyncingObjectsCounter != 0 || state.UploadingFilesCounter != 0 || state.NotSyncedFilesCounter != 0 {
++			return
++		}
++	}
++	if err := os.WriteFile(confirmation, nonce, 0600); err != nil {
++		log.Warnf("idle probe failed: %v", err)
++	}
++}
++
 +func (w *Worker) Run(ctx context.Context) error {
 +	ctx, w.cancel = context.WithCancel(context.WithoutCancel(ctx))
 +	w.stopped = make(chan struct{})
 +	go func() {
 +		defer close(w.stopped)
++		if w.loaded != nil {
++			defer os.Remove(activeMarker)
++		}
++		probes := time.NewTicker(3 * time.Second)
++		defer probes.Stop()
 +		timer := time.NewTicker(time.Minute)
 +		defer timer.Stop()
 +		for ctx.Err() == nil {
++			if w.loaded != nil {
++				os.Remove(readyMarker)
++			}
 +			attempt, cancel := context.WithTimeout(ctx, 30*time.Second)
 +			err := report.Reconcile(attempt, w, time.Now())
 +			cancel()
 +			if err != nil && ctx.Err() == nil {
 +				log.Warnf("daily report reconciliation failed: %v", err)
 +			}
-+			select {
-+			case <-ctx.Done():
-+				return
-+			case <-timer.C:
++		wait:
++			for {
++				select {
++				case <-ctx.Done():
++					return
++				case <-probes.C:
++					w.probe(probeMarker, readyMarker)
++				case <-timer.C:
++					break wait
++				}
 +			}
 +		}
 +	}()
@@ -666,6 +722,63 @@ index 0000000..2277811
 +	draft.SetDetailAndBundledRelation(bundle.RelationKeyName, domain.String(w.title+day))
 +	draft.SetDetailAndBundledRelation(bundle.RelationKeySource, domain.String(source))
 +	return w.creator.CreateSmartBlockFromStateInSpace(ctx, personal, []domain.TypeKey{bundle.TypeKeyPage}, draft)
++}
+diff --git a/core/marginreport/idle_test.go b/core/marginreport/idle_test.go
+new file mode 100644
+--- /dev/null
++++ b/core/marginreport/idle_test.go
+@@ -0,0 +1,52 @@
++package marginreport
++
++import (
++	"os"
++	"path/filepath"
++	"testing"
++
++	"github.com/anyproto/anytype-heart/core/syncstatus/spacesyncstatus"
++	"github.com/anyproto/anytype-heart/pb"
++	"github.com/stretchr/testify/require"
++)
++
++type idleSpaces struct{ spacesyncstatus.SpaceIdGetter }
++
++func (idleSpaces) AllLoadedSpaceIds() []string { return []string{"a", "b"} }
++
++type idleStatus struct {
++	spacesyncstatus.Updater
++	state   *pb.EventSpaceSyncStatusUpdate
++	checked bool
++}
++
++func (s *idleStatus) SpaceStatus(id string) (*pb.EventSpaceSyncStatusUpdate, bool, error) {
++	if id == "a" {
++		return &pb.EventSpaceSyncStatusUpdate{}, true, nil
++	}
++	return s.state, s.checked, nil
++}
++
++func TestIdleProbe(t *testing.T) {
++	dir := t.TempDir()
++	probeMarker, readyMarker := filepath.Join(dir, "probe"), filepath.Join(dir, "synced")
++	nonce := []byte("0123456789abcdef0123456789abcdef")
++	require.NoError(t, os.WriteFile(probeMarker, nonce, 0600))
++	status := &idleStatus{}
++	w := Worker{loaded: idleSpaces{}, syncStatus: status}
++	w.probe(probeMarker, readyMarker)
++	require.NoFileExists(t, readyMarker)
++	status.checked = true
++	for _, state := range []*pb.EventSpaceSyncStatusUpdate{
++		{SyncingObjectsCounter: 1}, {NotSyncedFilesCounter: 1}, {UploadingFilesCounter: 1}, {Status: pb.EventSpace_Offline},
++	} {
++		status.state = &pb.EventSpaceSyncStatusUpdate{}
++		w.probe(probeMarker, readyMarker)
++		got, err := os.ReadFile(readyMarker)
++		require.NoError(t, err)
++		require.Equal(t, nonce, got)
++		status.state = state
++		w.probe(probeMarker, readyMarker)
++		require.NoFileExists(t, readyMarker)
++	}
 +}
 diff --git a/go.mod b/go.mod
 index 280bc5f..e02a6ac 100644

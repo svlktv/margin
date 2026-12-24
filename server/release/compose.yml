@@ -44,10 +44,18 @@ services:
     environment:
       MARGIN_WEB_ORIGIN: ${MARGIN_WEB_ORIGIN}
       MARGIN_ROOT: ${MARGIN_ROOT}
+      DOCKER_HOST: unix:///run/margin-engine.sock
+      MARGIN_USER_MEMORY_MB: ${MARGIN_USER_MEMORY_MB:-1024}
+      MARGIN_USER_CPUS: ${MARGIN_USER_CPUS:-1}
+      MARGIN_IDLE_SECONDS: ${MARGIN_IDLE_SECONDS:-0}
     volumes:
       - accounts:/data:ro
       - status:/status
-      - /var/run/docker.sock:/var/run/docker.sock
+      - type: bind
+        source: ${MARGIN_DOCKER_SOCKET:?Run margin-server to select Docker}
+        target: /run/margin-engine.sock
+        bind:
+          create_host_path: false
       - ${MARGIN_DOCKER}:/usr/local/bin/docker:ro
 
   service-desk:

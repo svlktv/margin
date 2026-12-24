@@ -36,7 +36,7 @@ header .failure::before { background:#d94e43 }
 <!-- form -->
 <p role="alert">@error@</p>
 <form method="post">
-<p>Укажите адрес, по которому команда будет открывать Margin в браузере и приложении.</p>
+<p>Укажите адрес, по которому команда будет открывать Margin в браузере и приложении. За внешним прокси укажите публичный домен с HTTPS. Локальный порт задаётся в .env.</p>
 <label>Домен команды<input name="domain" placeholder="margin.example.org" required value="@domain@" autocapitalize="none" spellcheck="false"></label>
 <h2>Ваш аккаунт</h2>
 <p class="summary">Придумайте логин и пароль для входа в Margin. Вы станете владельцем команды и сможете приглашать сотрудников.</p>

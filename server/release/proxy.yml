@@ -1,0 +1,4 @@
+services:
+  web:
+    ports: !override
+      - "${MARGIN_HTTP_BIND:-127.0.0.1:18080}:80"

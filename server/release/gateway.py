@@ -26,6 +26,8 @@ base = base[:start] + """	@loginAssets path /css/style.css /img/logo/margin.png
 			request_header -X-Margin-Desk
 			forward_auth portal:8080 {
 				uri /internal/check
+				header_up -Upgrade
+				header_up -Connection
 				copy_headers X-Margin-Login X-Margin-Slot X-Margin-Desk
 			}
 			request_header -Cookie
@@ -34,5 +36,12 @@ base = base[:start] + """	@loginAssets path /css/style.css /img/logo/margin.png
 """ + base[end:]
 base = base.replace("worker-{http.auth.user.id}", "margin-vault-{http.request.header.X-Margin-Slot}")
 base = base.replace("{http.auth.user.id}", "{http.request.header.X-Margin-Login}")
+# Heart accepts grpc-web POST and WebSocket upgrades under the same origin policy.
+base = base.replace("method POST\n\t\t\t\tpath /rpc/", "method POST GET\n\t\t\t\tpath /rpc/")
+base = base.replace("connect-src 'self' https:", "connect-src 'self' https: wss://{host}")
+base = base.replace("header_up Host 127.0.0.1:31008", """header_up Host 127.0.0.1:31008
+					transport http {
+						keepalive off
+					}""")
 assert base.count("margin-vault-") == 3 and "basic_auth" not in base
 Path(sys.argv[1]).write_text(base)
