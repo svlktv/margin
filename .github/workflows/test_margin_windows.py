@@ -15,6 +15,7 @@ from cryptography import x509
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from pywinauto import Desktop
 from pywinauto.keyboard import send_keys
 from flask import request, g
 from werkzeug.serving import make_server
@@ -89,7 +90,16 @@ def test_login(executable):
                 if not login.wait(30):
                     raise RuntimeError("HTTPS login form did not open")
                 time.sleep(2)
-                send_keys("installer{TAB}" + password + "{ENTER}")
+                window = Desktop(backend="uia").window(process=process.pid, title_re=".*Margin.*")
+                window.set_focus()
+                fields = window.descendants(control_type="Edit")
+                print("Login fields:", len(fields))
+                if len(fields) != 2:
+                    raise RuntimeError("Missing login fields")
+                fields[0].click_input()
+                send_keys("installer")
+                fields[1].click_input()
+                send_keys(password + "{ENTER}")
                 if not account.wait(30):
                     raise RuntimeError("Login failed")
                 print("Margin HTTPS login passed")
