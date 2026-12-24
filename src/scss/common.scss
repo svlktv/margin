@@ -236,3 +236,13 @@ html {
 		::-webkit-scrollbar-button { display: none; }
 	}
 }
+
+dialog.marginOffline {
+	margin: auto; width: min(360px, calc(100vw - 40px)); padding: 24px; box-sizing: border-box; border: 0; border-radius: 16px;
+	background: var(--color-bg-primary); color: var(--color-text-primary); text-align: left;
+}
+dialog.marginOffline {
+	&::backdrop { background: var(--color-text-primary); opacity: 0.25; }
+	strong { font-size: 18px; line-height: 24px; }
+	p { margin: 8px 0px 0px; line-height: 22px; }
+}

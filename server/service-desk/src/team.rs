@@ -10,10 +10,13 @@ pub(super) enum Identity {
 }
 
 fn valid_login(login: &str) -> bool {
-    login
-        .strip_prefix("member")
-        .and_then(|id| id.parse::<u8>().ok())
-        .is_some_and(|id| (1..=20).contains(&id) && login == format!("member{id}"))
+    // The proxy authenticates the roster. Its logins also form DNS labels with a worker- prefix.
+    login.len() <= 63 - "worker-".len()
+        && login.starts_with(|c: char| c.is_ascii_lowercase())
+        && !login.ends_with('-')
+        && login
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
 }
 
 impl Identity {

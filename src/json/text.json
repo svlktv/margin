@@ -1,4 +1,6 @@
 {
+	"marginOfflineTitle": "Connection lost",
+	"marginOfflineBody": "Editing is paused until you are back online. Check your last changes once you reconnect.",
 	"marginDeskUnknownStaff": "Unknown specialist",
 	"marginDeskGrantAdmin": "Allow this person to manage roles and access to Service Desk?",
 	"marginDeskUnassignHint": "This will remove the specialist from all assigned tickets. Continue?",

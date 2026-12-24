@@ -32,31 +32,8 @@
 			basic_auth argon2id "Margin" {
 				import /etc/caddy/members
 			}
-			map {http.auth.user.id} {worker} {
-				member1 member1
-				member2 member2
-				member3 member3
-				member4 member4
-				member5 member5
-				member6 member6
-				member7 member7
-				member8 member8
-				member9 member9
-				member10 member10
-				member11 member11
-				member12 member12
-				member13 member13
-				member14 member14
-				member15 member15
-				member16 member16
-				member17 member17
-				member18 member18
-				member19 member19
-				member20 member20
-				default unassigned
-			}
-			@unassigned expression `{worker} == "unassigned"`
-			respond @unassigned 403
+			@invalid expression `!{http.auth.user.id}.matches("^[a-z][a-z0-9-]*[a-z0-9]$|^[a-z]$")`
+			respond @invalid 403
 
 			@desk {
 				path /api/service-desk/v1/*
@@ -86,7 +63,7 @@
 				request_body {
 					max_size 22020096
 				}
-				reverse_proxy {worker}:31008 {
+				reverse_proxy worker-{http.auth.user.id}:31008 {
 					header_up -Authorization
 					header_up Host 127.0.0.1:31008
 					flush_interval -1
@@ -99,7 +76,7 @@
 			handle @media {
 				uri strip_prefix /media
 				header Content-Security-Policy "sandbox; default-src 'none'; frame-ancestors 'none'"
-				reverse_proxy {worker}:47800 {
+				reverse_proxy worker-{http.auth.user.id}:47800 {
 					header_up -Authorization
 					header_down -Access-Control-Allow-Origin
 					header_down Cache-Control no-store
@@ -115,7 +92,7 @@
 				request_body {
 					max_size 33554432
 				}
-				reverse_proxy {worker}:8789 {
+				reverse_proxy worker-{http.auth.user.id}:8789 {
 					header_up -Authorization
 				}
 			}

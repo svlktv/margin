@@ -3,12 +3,13 @@ services:
     networks: [desk]
   service-desk:
     build: ../service-desk
+    stop_signal: SIGINT
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
-      MARGIN_DESK_TEAM_ADMIN: ${MARGIN_DESK_TEAM_ADMIN:?Choose the first admin login e.g. member1}
+      MARGIN_DESK_TEAM_ADMIN: ${MARGIN_DESK_TEAM_ADMIN:?Choose the first admin login}
       MARGIN_DESK_LINKS: ${MARGIN_DESK_LINKS:-}
     volumes:
       - desk-data:/data

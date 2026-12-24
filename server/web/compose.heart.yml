@@ -1,32 +1,23 @@
-x-margin-heart: &margin-heart
-  environment:
-    MARGIN_BACKGROUND_REPORTS: "1"
-  volumes:
-    - type: bind
-      source: ${MARGIN_HEART_LINUX_BINARY:?Set the path to the patched Linux Heart executable}
-      target: /usr/local/bin/anytypeHelper
-      read_only: true
-      bind:
-        create_host_path: false
-
 services:
-  member1: *margin-heart
-  member2: *margin-heart
-  member3: *margin-heart
-  member4: *margin-heart
-  member5: *margin-heart
-  member6: *margin-heart
-  member7: *margin-heart
-  member8: *margin-heart
-  member9: *margin-heart
-  member10: *margin-heart
-  member11: *margin-heart
-  member12: *margin-heart
-  member13: *margin-heart
-  member14: *margin-heart
-  member15: *margin-heart
-  member16: *margin-heart
-  member17: *margin-heart
-  member18: *margin-heart
-  member19: *margin-heart
-  member20: *margin-heart
+  worker:
+    image: margin-worker:0.1
+    build: .
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 192
+    mem_limit: 1g
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=160m,mode=1777
+    environment:
+      ANYTYPE_GRPCWEB_ALLOWED_ORIGINS: ${MARGIN_WEB_ORIGIN:?Set the browser origin}
+      MARGIN_BACKGROUND_REPORTS: "1"
+    volumes:
+      - ${MARGIN_NETWORK_FILE:?Provide the AnySync client config}:/config/any-sync.yml:ro
+      - type: bind
+        source: ${MARGIN_HEART_LINUX_BINARY:?Set the path to the patched Linux Heart executable}
+        target: /usr/local/bin/anytypeHelper
+        read_only: true
+        bind:
+          create_host_path: false
