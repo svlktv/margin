@@ -15,7 +15,8 @@ from cryptography import x509
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from playwright.sync_api import sync_playwright
+from pywinauto.keyboard import send_keys
+from flask import request, g
 from werkzeug.serving import make_server
 
 ORIGIN = "https://127.0.0.1:18443"
@@ -37,7 +38,7 @@ def certificate(root):
     return cert.fingerprint(hashes.SHA1()).hex()
 
 
-def serve(root, password):
+def serve(root, password, login, account):
     for name in ("config", "status", "data"):
         (root / name).mkdir()
     (root / "config/key").write_bytes(Fernet.generate_key())
@@ -49,6 +50,14 @@ def serve(root, password):
     with database() as db:
         slot = db.execute("SELECT slot FROM users").fetchone()[0]
         (root / "status" / slot).touch()
+
+    @app.after_request
+    def observe(response):
+        if request.path == "/team/login" and response.status_code == 200:
+            login.set()
+        if request.path == "/team/account" and response.status_code == 200 and g.user["login"] == "installer":
+            account.set()
+        return response
 
     @app.get("/margin.webmanifest")
     def manifest():
@@ -64,49 +73,36 @@ def serve(root, password):
     return server
 
 
-def page_at(browser, url):
-    for _ in range(120):
-        for context in browser.contexts:
-            for page in context.pages:
-                if page.url.startswith(url):
-                    return page
-        browser.contexts[0].pages[0].wait_for_timeout(250) if browser.contexts[0].pages else time.sleep(.25)
-    raise RuntimeError("WebView did not reach " + url)
-
-
 def test_login(executable):
-    with sync_playwright() as api, tempfile.TemporaryDirectory() as work:
+    with tempfile.TemporaryDirectory() as work:
         root = Path(work)
         thumbprint = certificate(root)
-        password = secrets.token_urlsafe(24)
-        server = serve(root, password)
+        password = secrets.token_hex(24)
+        login, account = threading.Event(), threading.Event()
+        server = serve(root, password, login, account)
         subprocess.run(["certutil", "-f", "-addstore", "Root", str(root / "cert.pem")], check=True)
         try:
-            env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=19989",
-                       WEBVIEW2_USER_DATA_FOLDER=str(root / "profile"))
-            process = subprocess.Popen([executable], env=env)
+            process = subprocess.Popen([executable])
             try:
-                for _ in range(45):
-                    try:
-                        browser = api.chromium.connect_over_cdp("http://127.0.0.1:19989", timeout=1500)
-                        break
-                    except Exception:
-                        time.sleep(1)
-                else:
-                    raise RuntimeError("WebView2 not available")
-                setup = page_at(browser, "http://tauri.localhost")
-                setup.locator("input[name=address]").fill(ORIGIN)
-                setup.locator("button").click(no_wait_after=True)
-                page = page_at(browser, ORIGIN + "/team/login")
-                page.locator("[name=login]").fill("installer")
-                page.locator("[name=password]").fill(password)
-                page.locator("button").click()
-                page.wait_for_url(ORIGIN + "/team/account")
-                page.get_by_text("installer", exact=True).first.wait_for()
-                page.reload()
-                page.get_by_text("installer", exact=True).first.wait_for()
-                print("Margin HTTPS login and account reload passed")
-                browser.close()
+                time.sleep(5)
+                send_keys(ORIGIN + "{ENTER}")
+                if not login.wait(30):
+                    raise RuntimeError("HTTPS login form did not open")
+                time.sleep(2)
+                send_keys("installer{TAB}" + password + "{ENTER}")
+                if not account.wait(30):
+                    raise RuntimeError("Login failed")
+                print("Margin HTTPS login passed")
+            finally:
+                process.terminate()
+                process.wait(15)
+            account.clear()
+            time.sleep(2)
+            process = subprocess.Popen([executable])
+            try:
+                if not account.wait(30):
+                    raise RuntimeError("Saved server and account did not reopen")
+                print("Margin restart with saved address and account passed")
             finally:
                 process.terminate()
                 process.wait(15)
