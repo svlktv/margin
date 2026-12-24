@@ -24,7 +24,7 @@ const DeskConnection = ({ accountId }: { accountId: string }) => {
 				setPending(false);
 			};
 		}}>
-			<Icon name="type/briefcase" className="deskConnectionIcon" />
+			<Icon name="type/ticket" className="deskConnectionIcon" />
 			<h2>{translate('marginDeskConnect')}</h2>
 			<p>{translate('marginDeskConnectHint')}</p>
 			{!origin ? <label>{translate('marginDeskAddress')}<input type="url" required value={address} onChange={event => setAddress(event.target.value)} placeholder="https://margin.example.org" /></label> : null}

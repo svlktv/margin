@@ -13,5 +13,11 @@ const releases = [ v058, v057, v056, v055, v054, v053, v052, v051, v050 ];
 
 export default () => {
 	const h = createHelpers();
-	return releases.flatMap((r, i) => (i === 0 ? r(h) : [ h.div(), ...r(h) ]));
+	return [
+		h.title(translate('marginDeskWhatsNew')),
+		h.text(translate('marginDeskRequestHelp')),
+		h.text(translate('marginDeskStaffHelp')),
+		...releases.flatMap(release => [ h.div(), ...release(h) ]),
+		h.div(),
+	];
 };

@@ -43,7 +43,7 @@ const click = (props: any) => {
 describe('Local API page: Copy prompt', () => {
 	test('the prompt is exactly the skill sentence with the listening address', () => {
 		expect(Url.agentSkill).toBe('https://developers.anytype.io/skill.md');
-		expect(agentPrompt('127.0.0.1:31012')).toBe('Read https://developers.anytype.io/skill.md and use it to connect to Anytype on this computer (Local API at http://127.0.0.1:31012).');
+		expect(agentPrompt('127.0.0.1:31012')).toBe('Read https://developers.anytype.io/skill.md and use it to connect to Margin on this computer (Local API at http://127.0.0.1:31012).');
 	});
 
 	test('H22: a native, named button; on and bound: copies the prompt with the "Prompt copied" toast', () => {

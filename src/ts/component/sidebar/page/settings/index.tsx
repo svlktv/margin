@@ -129,7 +129,7 @@ const SidebarPageSettingsIndex = forwardRef<{}, I.SidebarPageComponent>((props, 
 					{ id: 'dataPublish', iconParam: { name: 'settings/sites' } },
 					{ id: 'aiApps', iconParam: { name: 'settings/aiApps' } },
 					{ id: 'api', iconParam: { name: 'settings/api' } },
-					{ id: 'serviceDesk', iconParam: { name: 'type/briefcase' } },
+					{ id: 'serviceDesk', iconParam: { name: 'type/ticket' } },
 				],
 			},
 		].map(s => {

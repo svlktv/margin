@@ -138,6 +138,7 @@ struct TicketQuery {
     limit: Option<usize>,
     status: Option<Status>,
     mine: Option<bool>,
+    unassigned: Option<bool>,
     done: Option<bool>,
     q: Option<String>,
 }
@@ -157,6 +158,11 @@ async fn tickets(
             .rev()
             .map(|(_, ticket)| ticket)
             .filter(|ticket| ticket.readable(&user))
+            .filter(|ticket| {
+                !query.unassigned.unwrap_or_default()
+                    || (ticket.assignee.is_none()
+                        && !matches!(ticket.status, Status::Done | Status::Closed))
+            })
             .filter(|ticket| query.status.is_none_or(|status| ticket.status == status))
             .filter(|ticket| {
                 !query.mine.unwrap_or_default()

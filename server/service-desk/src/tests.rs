@@ -167,6 +167,9 @@ async fn workflow_and_account_changes_apply_to_live_keys_and_survive_restart() {
     let (_, owner) = user(&app, "Author", "employee").await;
     let (staff_id, staff) = user(&app, "Technician", "specialist").await;
     let private = ticket(&app, &owner, "Order form").await;
+    let queue = "/tickets?unassigned=true";
+    let (_, available) = request(&app, "GET", queue, &staff, Value::Null).await;
+    assert_eq!(available["data"].as_array().unwrap().len(), 1);
     assert_eq!(
         request(
             &app,
@@ -191,6 +194,10 @@ async fn workflow_and_account_changes_apply_to_live_keys_and_survive_restart() {
         .0,
         StatusCode::OK
     );
+    let (_, available) = request(&app, "GET", queue, &staff, Value::Null).await;
+    assert_eq!(available["data"], json!([]));
+    let (_, mine) = request(&app, "GET", "/tickets?mine=true", &staff, Value::Null).await;
+    assert_eq!(mine["data"][0]["title"], "Order form");
     assert_eq!(
         request(
             &app,

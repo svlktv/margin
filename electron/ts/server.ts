@@ -84,7 +84,7 @@ export class Server {
 			// stop will resolve immediately in case child process is not running
 			this.stop().then((stopped) => {
 				if (!stopped) {
-					const err = new Error('Failed to stop the previous Anytype helper process');
+					const err = new Error('Failed to stop the previous Margin helper process');
 
 					this.readyReject?.(err);
 					reject(err);
@@ -193,7 +193,7 @@ export class Server {
 						if (this.stopTriggered) {
 							resolve(false);
 						} else {
-							const err = new Error('Anytype helper exited before it was ready');
+							const err = new Error('Margin helper exited before it was ready');
 
 							this.readyReject?.(err);
 							reject(err);
@@ -216,7 +216,7 @@ export class Server {
 						console.log('[Server]: Failed to save log file', log);
 					};
 
-					dialog.showErrorBox('Anytype helper crashed', 'You will be redirected to the crash log file. You can send it to Anytype developers by creating issue at https://community.anytype.io');
+					dialog.showErrorBox('Margin helper crashed', 'You will be redirected to the crash log file. You can send it to Anytype developers by creating issue at https://community.anytype.io');
 					shell.showItemInFolder(log);
 
 					app.exit(0);

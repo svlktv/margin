@@ -10,7 +10,7 @@ const DeskEntry = ({ compact }: { compact: boolean }) => {
 	return (
 		<button className="marginDeskEntry" type="button" aria-label={translate('marginDeskTitle')} aria-current={active ? 'page' : undefined}
 			title={translate('marginDeskTitle')} onClick={() => U.Router.go('/main/service-desk', {})}>
-			<Icon name="type/briefcase" />
+			<Icon name="type/ticket" />
 			{compact ? null : <span className="deskEntryLabel">{translate('marginDeskTitle')}</span>}
 			{unread ? <span className="deskBadge" aria-label={translate('marginDeskUnread') + ': ' + unread}>{unread > 99 ? '99+' : unread}</span> : null}
 		</button>
