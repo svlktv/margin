@@ -8,6 +8,7 @@
 body { margin:0; min-height:100dvh; display:grid; place-items:center }
 main { width:min(432px,90vw); padding:32px 0 }
 header { display:flex; align-items:center; gap:10px; font-weight:600 }
+h2 { font-size:19px; margin:24px 0 6px }
 h1 { letter-spacing:-.8px; margin:24px 0 8px; font-size:28px }
 p { margin:0 0 16px }
 label { display:block; margin-top:14px; font-weight:500 }
@@ -15,6 +16,7 @@ input,button,.primary { display:block; width:100%; padding:11px 14px; margin-top
 button,.primary { text-align:center; text-decoration:none; cursor:pointer; background:CanvasText; color:Canvas; border:0; margin-top:24px; font-weight:600 }
 button:disabled { opacity:.65 }
 [role=alert]:not(:empty) { border-left:3px solid currentColor; padding-left:12px }
+.login { display:block; overflow-wrap:anywhere; margin-bottom:16px }
 header img { border-radius:7px }
 header span { margin-left:auto; font-size:13px; font-weight:500; display:flex; gap:7px; align-items:center }
 header span::before { content:""; width:8px; height:8px; background:#249861; border-radius:50% }
@@ -34,12 +36,14 @@ header .failure::before { background:#d94e43 }
 <!-- form -->
 <p role="alert">@error@</p>
 <form method="post">
-<p>Направьте домен на этот сервер и откройте порты 80 и 443. Сотрудники будут использовать этот адрес в браузере и в приложении Margin.</p>
+<p>Укажите адрес, по которому команда будет открывать Margin в браузере и приложении.</p>
 <label>Домен команды<input name="domain" placeholder="margin.example.org" required value="@domain@" autocapitalize="none" spellcheck="false"></label>
-<label>Логин владельца<input name="admin" placeholder="admin" required value="@admin@" autocomplete="username" autocapitalize="none"></label>
-<label>Пароль владельца<input type="password" name="password" required minlength="12" placeholder="Минимум 12 символов" autocomplete="new-password"></label>
+<h2>Ваш аккаунт</h2>
+<p class="summary">Придумайте логин и пароль для входа в Margin. Вы станете владельцем команды и сможете приглашать сотрудников.</p>
+<label>Ваш логин<input name="admin" placeholder="Например, saveliy" required value="@admin@" autocomplete="username" autocapitalize="none"></label>
+<label>Придумайте пароль<input type="password" name="password" required minlength="12" placeholder="Минимум 12 символов" autocomplete="new-password"></label>
 <label>Повторите пароль<input type="password" name="confirm" required minlength="12" autocomplete="new-password"></label>
-<button>Запустить Margin</button>
+<button>Создать аккаунт и запустить Margin</button>
 </form>
 <script>
 document.forms[0].addEventListener('submit', () => {
@@ -49,13 +53,15 @@ document.forms[0].addEventListener('submit', () => {
 });
 </script>
 <!-- ready -->
-<p class="summary">Войдите с логином <strong>@admin@</strong> и заполните профиль. Margin создаст общее пространство автоматически.</p>
+<p class="summary">Вы создали аккаунт владельца команды. Для входа используйте свой логин и пароль, который вы только что задали.</p>
 <div class="detail">
+<small>Ваш логин</small>
+<strong class="login">@admin@</strong>
 <small>Адрес команды</small>
 <div class="value"><strong id="value">@origin@</strong><button class="copy">Копировать</button></div>
 </div>
 <a class="primary" href="@origin@">Войти в Margin</a>
-<p class="hint">Если сайт ещё не открылся, подождите пару минут. Сервер получает сертификат HTTPS.</p>
+<p class="hint">После входа укажите своё имя. Margin создаст общее пространство, и вы сможете пригласить коллег.</p>
 <!-- failure -->
 <p class="summary" role="alert">Настройки сохранены. Проверьте сообщение об ошибке в терминале сервера и устраните причину сбоя.</p>
 <div class="detail">

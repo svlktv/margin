@@ -216,6 +216,9 @@ def main():
 
 
 def launch(load_images):
+    # A restrictive umask during extraction can strip execute permission for the
+    # unprivileged account inside each document worker. The parent stays private.
+    (ROOT / "bin/server").chmod(0o755)
     if load_images:
         run("docker", "load", "-i", "images.tar")
     if not (SYNC / ".env").exists():
