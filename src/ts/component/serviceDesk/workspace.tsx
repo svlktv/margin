@@ -8,12 +8,14 @@ import { DeskDocumentLink, DeskText } from './documents';
 import { DeskBlocks, messageContent, type DeskBlockRef } from './blocks';
 
 type View = 'all' | 'mine' | 'done' | 'notifications';
-type Draft = { body: string; internal: boolean; parts: DeskPart[] };
+type Draft = { body: string; parts: DeskPart[] };
+type ReplyMode = 'reply' | 'note';
+type ReplyDrafts = Partial<Record<ReplyMode, Draft>>;
 type Props = { accountId: string; user: DeskUser; unread: number; id?: number };
 const emptyTicket = () => ({ title: '', description: '', parts: [] as DeskPart[], priority: 'normal' });
-const emptyDraft = (): Draft => ({ body: '', internal: false, parts: [] });
+const emptyDraft = (): Draft => ({ body: '', parts: [] });
 // The session keeps the same user object until disconnect or a role change.
-const sessionDrafts = new WeakMap<DeskUser, { ticket: ReturnType<typeof emptyTicket>; replies: Map<number, Draft> }>();
+const sessionDrafts = new WeakMap<DeskUser, { ticket: ReturnType<typeof emptyTicket>; replies: Map<number, ReplyDrafts> }>();
 const displayDate = (time: number) => new Date(time).toLocaleString(S.Common.interfaceLang, {
 	month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
 });
@@ -143,7 +145,7 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 	const [ ticket, setTicket ] = useState<DeskTicket>(null);
 	const [ team, setTeam ] = useState<DeskPerson[]>([]);
 	const [ drafts ] = useState(() => {
-		const saved = sessionDrafts.get(user) || { ticket: emptyTicket(), replies: new Map<number, Draft>() };
+		const saved = sessionDrafts.get(user) || { ticket: emptyTicket(), replies: new Map<number, ReplyDrafts>() };
 		sessionDrafts.set(user, saved);
 		return saved;
 	});
@@ -152,8 +154,11 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 	const editor = useRef<DeskBlockRef>(null);
 	const composer = useRef<HTMLFormElement>(null);
 	const [ sent, setSent ] = useState(0);
-		const [ newPriority, setNewPriority ] = useState(drafts.ticket.priority);
-	const [ draft, setDraft ] = useState<Draft>(emptyDraft);
+	const [ newPriority, setNewPriority ] = useState(drafts.ticket.priority);
+	const [ mode, setMode ] = useState<ReplyMode>('reply');
+	const [ replies, setReplies ] = useState<ReplyDrafts>(() => drafts.replies.get(id) || {});
+	const internal = mode === 'note';
+	const draft = replies[mode] || emptyDraft();
 	const [ listError, setListError ] = useState('');
 	const [ readError, setReadError ] = useState('');
 	const [ detailError, setDetailError ] = useState('');
@@ -247,7 +252,8 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 		setReadError('');
 		setDetailError('');
 		setShowActivity(false);
-		setDraft(drafts.replies.get(id) || emptyDraft());
+		setMode('reply');
+		setReplies(drafts.replies.get(id) || {});
 		setDetailLoading(Boolean(id));
 		readerRef.current?.scrollTo(0, 0);
 	}, [ id ]);
@@ -292,8 +298,9 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 		U.Router.go('/main/service-desk' + (target ? '/' + target : ''), {});
 	};
 	const changeDraft = (value: Draft) => {
-		drafts.replies.set(id, value);
-		setDraft(value);
+		const next = { ...drafts.replies.get(id), [mode]: value };
+		drafts.replies.set(id, next);
+		setReplies(next);
 	};
 	const attachButton = (
 		<button className="deskIconButton" type="button" title={translate('marginDeskAttach')} aria-label={translate('marginDeskAttach')}
@@ -388,7 +395,7 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 	const canTake = staff && visible?.assignee && !mine && !completed && (visible.status !== 'closed');
 	const hasDraft = !!draft.body.trim();
 	const changeStatus = (status: string) => {
-		if ((status === 'done' || status === 'waiting_response') && hasDraft) {
+		if ((status === 'done' || status === 'waiting_response') && replies.reply?.body.trim()) {
 			setDetailError(translate('marginDeskSendFirst'));
 			return;
 		};
@@ -615,59 +622,69 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 							))}
 						</section>
 					</article> : null}
-					{error || (canReply && !creating) ? <div className="deskReaderFooter">
-						{error ? <div className="deskNotice deskError" role="alert"><span>{error}</span>
-							{!creating ? <button type="button" className="button blank size28" onClick={() => {
-								setDetailError('');
-								setRefresh(count => count + 1);
-							}}>{translate('marginDeskRefresh')}</button> : null}
-						</div> : null}
-						{canReply && !creating ? <form ref={composer} className="deskComposer" onSubmit={event => {
-							event.preventDefault();
-							const target = visible.id;
-							const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
-							const transition = action ? { status: action, revision: visible.revision } : {};
-							if (!draft.body.trim()) return;
-							void mutate(async () => {
-								const { data } = await callDesk<DeskTicket>(accountId, { path: '/tickets/' + target + '/replies', method: 'POST',
-									body: { ...transition, body: draft.body, ...messageContent(draft.parts), internal: staff && draft.internal } });
-								drafts.replies.delete(target);
-								if (currentId.current === target) {
-									detailVersion.current++;
-									setTicket(data);
-									setDraft(emptyDraft());
-									setSent(value => value + 1);
-									requestAnimationFrame(() => { if (readerRef.current) readerRef.current.scrollTop = readerRef.current.scrollHeight; });
-								};
-								setListRevision(count => count + 1);
-							});
-						}}>
-							<fieldset className={'deskComposerInner' + (draft.internal ? ' isInternal' : '')} disabled={pending}>
-								<DeskBlocks ref={editor} key={visible.id + '-' + sent} parts={draft.parts} disabled={pending}
-									placeholder={translate(draft.internal ? 'marginDeskPrivateHint' : 'marginDeskReply')}
-									onChange={(parts, body) => changeDraft({ ...draft, parts, body })}
-									onSubmit={() => composer.current?.requestSubmit()} />
-								<div className="deskComposerRow">
-									{attachButton}
-									{staff ? <label><input type="checkbox" checked={draft.internal} onChange={event => changeDraft({ ...draft, internal: event.target.checked })} />
-										{translate('marginDeskInternal')}</label> : null}
-									<div className="deskComposerActions">
-										{canResolve && !draft.internal ? hasDraft ? <>
-											<button className="button blank size28" type="submit" value="waiting_response" disabled={!draft.body.trim()}>
-												{translate('marginDeskAsk')}
-											</button>
-											<button className="button blank size28" type="submit" value="done" disabled={!draft.body.trim()}>{translate('marginDeskSendResolve')}</button>
-										</> : <button className="button blank size28" type="button" onClick={() => update({ status: 'done' })}>{translate('marginDeskResolve')}</button> : null}
-										{draft.internal ? <button className="button black size28" type="submit" disabled={!hasDraft}>{translate('marginDeskAddNote')}</button> :
-											<button className="deskSend" type="submit" disabled={!hasDraft} title={translate('marginDeskSend')} aria-label={translate('marginDeskSend')}>
-												<Icon name="comment/send" />
-											</button>}
-									</div>
-								</div>
-							</fieldset>
-						</form> : null}
-					</div> : null}
 				</div>
+				{error || (canReply && !creating) ? <div className="deskReaderFooter">
+					{error ? <div className="deskNotice deskError" role="alert"><span>{error}</span>
+						{!creating ? <button type="button" className="button blank size28" onClick={() => {
+							setDetailError('');
+							setRefresh(count => count + 1);
+						}}>{translate('marginDeskRefresh')}</button> : null}
+					</div> : null}
+					{canReply && !creating ? <form ref={composer} className="deskComposer" onSubmit={event => {
+						event.preventDefault();
+						const target = visible.id;
+						const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
+						const transition = action ? { status: action, revision: visible.revision } : {};
+						if (pending || !hasDraft || (internal && !staff)) return;
+						void mutate(async () => {
+							const { data } = await callDesk<DeskTicket>(accountId, { path: '/tickets/' + target + '/replies', method: 'POST',
+								body: { ...transition, body: draft.body, ...messageContent(draft.parts), internal } });
+							const remaining = { ...drafts.replies.get(target) };
+							delete remaining[mode];
+							if (remaining.note || remaining.reply) drafts.replies.set(target, remaining);
+							else drafts.replies.delete(target);
+							if (currentId.current === target) {
+								detailVersion.current++;
+								setTicket(data);
+								setReplies(remaining);
+								setSent(value => value + 1);
+								requestAnimationFrame(() => { if (readerRef.current) readerRef.current.scrollTop = readerRef.current.scrollHeight; });
+							};
+							setListRevision(count => count + 1);
+						});
+					}}>
+						<fieldset className={'deskComposerInner' + (internal ? ' isInternal' : '')} disabled={pending}>
+							{staff ? <div className="deskReplyModes" role="group" aria-label={translate('marginDeskReplyMode')}>
+								<button type="button" aria-pressed={!internal} onClick={() => setMode('reply')}>
+									{translate('marginDeskPublicReply')}
+								</button>
+								<button type="button" aria-pressed={internal} onClick={() => setMode('note')}>
+									<Icon name="common/lock" size={14} />{translate('marginDeskNote')}
+								</button>
+							</div> : null}
+							<DeskBlocks ref={editor} key={visible.id + '-' + mode + '-' + sent} parts={draft.parts} disabled={pending}
+								placeholder={translate(internal ? 'marginDeskPrivateHint' : 'marginDeskReply')}
+								onChange={(parts, body) => changeDraft({ parts, body })}
+								onSubmit={() => composer.current?.requestSubmit()} />
+							<div className="deskComposerRow">
+								{attachButton}
+								{internal ? <span className="deskNoteVisibility">{translate('marginDeskInternal')}</span> : null}
+								<div className="deskComposerActions">
+									{canResolve && !internal ? hasDraft ? <>
+										<button className="button blank size28" type="submit" value="waiting_response" disabled={!draft.body.trim()}>
+											{translate('marginDeskAsk')}
+										</button>
+										<button className="button blank size28" type="submit" value="done" disabled={!draft.body.trim()}>{translate('marginDeskSendResolve')}</button>
+									</> : <button className="button blank size28" type="button" onClick={() => update({ status: 'done' })}>{translate('marginDeskResolve')}</button> : null}
+									{internal ? <button className="button black size28" type="submit" disabled={!hasDraft}>{translate('marginDeskAddNote')}</button> :
+										<button className="deskSend" type="submit" disabled={!hasDraft} title={translate('marginDeskSend')} aria-label={translate('marginDeskSend')}>
+											<Icon name="comment/send" />
+										</button>}
+								</div>
+							</div>
+						</fieldset>
+					</form> : null}
+				</div> : null}
 			</section>
 		</div>
 	);
