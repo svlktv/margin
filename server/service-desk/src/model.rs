@@ -55,8 +55,7 @@ impl Status {
             (WaitingSupport, true) => &[InProgress],
             (InProgress, true) => &[WaitingResponse, Done, WaitingSupport],
             (WaitingResponse, true) => &[InProgress],
-            (Done, _) => &[Closed, WaitingSupport],
-            (Closed, true) => &[InProgress, WaitingSupport],
+            (Done, _) => &[WaitingSupport],
             _ => &[],
         }
     }
@@ -147,11 +146,27 @@ pub struct Ticket {
     pub updated_at: u64,
     #[serde(default)]
     pub participants: std::collections::BTreeSet<String>,
+    #[serde(default)]
+    pub linked: std::collections::BTreeSet<u64>,
     pub replies: Vec<Reply>,
     pub events: Vec<Event>,
 }
 
 impl Ticket {
+    pub fn closes_at(&self) -> Option<u64> {
+        if self.status != Status::Done {
+            return None;
+        }
+        // Notes, assignment and priority changes must not restart the 48-hour window.
+        let done_at = self
+            .events
+            .iter()
+            .rev()
+            .find(|event| event.status == Some(Status::Done))
+            .map_or(self.updated_at, |event| event.created_at);
+        Some(done_at.saturating_add(48 * 60 * 60 * 1000))
+    }
+
     pub fn readable(&self, user: &User) -> bool {
         user.role.staff() || self.author.id == user.id || self.participants.contains(&user.id)
     }
@@ -180,7 +195,7 @@ impl Ticket {
             "participants": self.participants, "description": self.description, "documents": self.documents, "parts": self.parts, "status": self.status, "priority": self.priority,
             "author": self.author, "assignee": self.assignee, "createdAt": self.created_at,
             "updatedAt": self.visible_updated_at(user), "replies": visible, "events": self.events,
-            "allowedStatuses": self.allowed_statuses(user)
+            "allowedStatuses": self.allowed_statuses(user), "closesAt": self.closes_at()
         })
     }
 
@@ -263,6 +278,37 @@ pub struct Data {
 }
 
 impl Data {
+    pub fn close_due(&mut self, time: u64) {
+        let mut closed = Vec::new();
+        for ticket in self.tickets.values_mut() {
+            let Some(deadline) = ticket.closes_at().filter(|at| *at <= time) else {
+                continue;
+            };
+            ticket.status = Status::Closed;
+            ticket.updated_at = deadline;
+            ticket.revision += 1;
+            ticket.events.push(Event {
+                actor: User {
+                    id: "system".into(),
+                    name: "Margin".into(),
+                    role: Role::Employee,
+                    active: false,
+                },
+                status: Some(Status::Closed),
+                created_at: deadline,
+                assignee: None,
+                priority: None,
+            });
+            let mut recipients = ticket.participants.clone();
+            recipients.insert(ticket.author.id.clone());
+            recipients.extend(ticket.assignee.clone());
+            closed.push((ticket.id, recipients));
+        }
+        for (id, recipients) in closed {
+            self.notify(id, recipients, NoticeKind::StatusChanged);
+        }
+    }
+
     pub fn notify(
         &mut self,
         ticket_id: u64,

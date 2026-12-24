@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { desktopBuild, hostedWeb, useDeskAccess } from './web/hosted';
-import { deskConnection, requestDesk, requestTeamDesk, type DeskConnection, type DeskNotice, type DeskRequest, type DeskResponse, type DeskUser } from './serviceDeskProtocol';
+import { deskConnection, requestDesk, requestTeamDesk, type DeskConnection, type DeskReminder, type DeskNotice, type DeskRequest, type DeskResponse, type DeskUser } from './serviceDeskProtocol';
 
 type Connection = DeskConnection | { accountId: string };
 
@@ -8,6 +8,7 @@ interface Session {
 	connection: Connection;
 	user: DeskUser;
 	unread: number;
+	needsReply?: DeskReminder[];
 }
 
 const sessions = new Map<string, Session>();
@@ -155,7 +156,12 @@ export async function callDesk<T> (accountId: string, request: DeskRequest, sign
 		publish(accountId);
 	};
 	if (!reply || reply.status < 200 || reply.status >= 300) throw Object.assign(new Error(deskError(reply?.status)), { status: reply?.status });
-	if (typeof reply.unread === 'number' && reply.unread !== current.unread) publish(accountId, { ...current, unread: reply.unread });
+	if (typeof reply.unread === 'number') {
+		const needsReply = reply.needsReply || current.needsReply;
+		if ((reply.unread !== current.unread) || !U.Common.compareJSON(needsReply || [], current.needsReply || [])) {
+			publish(accountId, { ...current, unread: reply.unread, needsReply });
+		};
+	};
 	if ([ '/me', '/library', '/session' ].includes(request.path) && reply.data) {
 		const user = reply.data as DeskUser;
 		if ((user.role !== current.user.role) || (user.name !== current.user.name) || (user.librarySpaceId !== current.user.librarySpaceId)) publish(accountId, { ...current, user });
@@ -165,7 +171,7 @@ export async function callDesk<T> (accountId: string, request: DeskRequest, sign
 
 const alertsKey = (accountId: string) => 'margin:desk-alerts:' + accountId;
 export const alertsEnabled = (accountId: string) => localStorage.getItem(alertsKey(accountId)) === '1';
-export const noticeText = (notice: DeskNotice) => notice.status ? translate('marginDeskStatus_' + notice.status) :
+export const noticeText = (notice: DeskNotice) => notice.urgent ? translate('marginDeskReplyNeeded') : notice.status ? translate('marginDeskStatus_' + notice.status) :
 	translate('marginDeskNotice_' + notice.kind);
 
 export async function setDeskAlerts (accountId: string, enabled: boolean) {
@@ -178,8 +184,8 @@ export async function setDeskAlerts (accountId: string, enabled: boolean) {
 
 async function showDeskAlert (accountId: string, notice: DeskNotice) {
 	const id = 'desk-' + accountId + '-' + notice.id;
-	const title = 'Margin · SD-' + notice.ticketId;
-	const text = noticeText(notice);
+	const title = (notice.urgent ? translate('marginDeskReplyNeeded') : 'Margin') + ' · SD-' + notice.ticketId;
+	const text = notice.urgent ? notice.title : noticeText(notice);
 	if (!window.isWebVersion) {
 		await Renderer.send('notification', { id, title, text });
 		return;
@@ -187,9 +193,9 @@ async function showDeskAlert (accountId: string, notice: DeskNotice) {
 	if (!('Notification' in window) || (Notification.permission !== 'granted')) return;
 	const registration = hostedWeb && await navigator.serviceWorker?.getRegistration();
 	if (registration?.active) {
-		await registration.showNotification(title, { body: text, tag: id, icon: '/margin-192.png' });
+		await registration.showNotification(title, { body: text, requireInteraction: !!notice.urgent, tag: id, icon: '/margin-192.png' });
 	} else {
-		new Notification(title, { body: text, tag: id });
+		new Notification(title, { body: text, requireInteraction: !!notice.urgent, tag: id });
 	};
 }
 
@@ -213,9 +219,11 @@ export function useDeskUnread (accountId: string) {
 			void callDesk<DeskNotice[]>(accountId, { path: '/notifications' }, controller.signal).then(({ data }) => {
 				const previous = latest;
 				latest = Math.max(previous || 0, data[0]?.id || 0);
-				if ((previous === undefined) || !alertsEnabled(accountId)) return;
+				if (previous === undefined) return;
 				for (const notice of data) {
-					if ((notice.id > previous) && !notice.read) void showDeskAlert(accountId, notice).catch(() => {});
+					if ((notice.id <= previous) || notice.read) continue;
+					if (notice.urgent) Preview.toastShow({ text: noticeText(notice) + ' · SD-' + notice.ticketId });
+					if (alertsEnabled(accountId)) void showDeskAlert(accountId, notice).catch(() => {});
 				};
 			}).catch(() => {});
 			void callDesk<DeskUser>(accountId, { path: '/me' }, controller.signal).catch(() => {});
@@ -229,5 +237,5 @@ export function useDeskUnread (accountId: string) {
 			window.removeEventListener('focus', update);
 		};
 	}, [ accountId, connection ]);
-	return session?.unread || 0;
+	return { unread: session?.unread || 0, needsReply: session?.needsReply || [] };
 }

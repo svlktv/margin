@@ -30,11 +30,29 @@ impl Store {
         action(load(&table)?)
     }
 
+    pub fn expire(&self, time: u64) -> Result<(), Fault> {
+        let due = self.read_owned(|data| {
+            Ok(data
+                .tickets
+                .values()
+                .any(|ticket| ticket.closes_at().is_some_and(|at| at <= time)))
+        })?;
+        if due {
+            self.write(|data| {
+                data.close_due(time);
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
     pub fn write<T>(&self, action: impl FnOnce(&mut Data) -> Result<T, Fault>) -> Result<T, Fault> {
         let tx = self.db.begin_write().map_err(Fault::database)?;
         let result = {
             let mut table = tx.open_table(DESK).map_err(Fault::database)?;
             let mut data = load(&table)?;
+            // Enforce the deadline even between timer ticks, including concurrent reopens.
+            data.close_due(crate::model::now());
             let result = action(&mut data)?;
             let serialized = serde_json::to_vec(&data).map_err(Fault::database)?;
             table

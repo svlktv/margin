@@ -219,7 +219,9 @@ async fn internal_notices_follow_current_roles_and_ticket_read_boundary() {
 #[tokio::test]
 async fn workflow_and_account_changes_apply_to_live_keys_and_survive_restart() {
     let directory = TempDir::new().unwrap();
-    let app = app(&directory);
+    let store = Arc::new(Store::open(&directory.path().join("desk.redb")).unwrap());
+    bootstrap(&store, || Ok(ADMIN.to_owned())).unwrap();
+    let app = router(store.clone(), vec![]);
     let (_, owner) = user(&app, "Author", "employee").await;
     let (staff_id, staff) = user(&app, "Technician", "specialist").await;
     let private = ticket(&app, &owner, "Order form").await;
@@ -285,6 +287,10 @@ async fn workflow_and_account_changes_apply_to_live_keys_and_survive_restart() {
     .await;
     assert_eq!(code, StatusCode::OK);
     assert_eq!(result["data"]["status"], "waiting_response");
+    let (_, alerts) = request(&app, "GET", "/notifications", &owner, Value::Null).await;
+    assert_eq!(alerts["needsReply"][0]["title"], "Order form");
+    assert_eq!(alerts["data"][0]["urgent"], true);
+    assert_eq!(alerts["data"][1]["urgent"], false);
     assert_eq!(
         request(
             &app,
@@ -307,6 +313,9 @@ async fn workflow_and_account_changes_apply_to_live_keys_and_survive_restart() {
     )
     .await;
     assert_eq!(value["data"]["status"], "in_progress");
+    let (_, alerts) = request(&app, "GET", "/notifications", &owner, Value::Null).await;
+    assert_eq!(alerts["needsReply"], json!([]));
+    assert_eq!(alerts["data"][0]["status"], "in_progress");
     let response = json!({"body":"Public message", "revision": 4, "status":"done"});
     let (code, result) = request(
         &app,
@@ -341,8 +350,32 @@ async fn workflow_and_account_changes_apply_to_live_keys_and_survive_restart() {
         )
         .await
         .0,
-        StatusCode::OK
+        StatusCode::CONFLICT
     );
+    let deadline = result["data"]["closesAt"].as_u64().unwrap();
+    assert_eq!(
+        deadline - result["data"]["updatedAt"].as_u64().unwrap(),
+        172_800_000
+    );
+    store.expire(deadline - 1).unwrap();
+    let (_, before) = request(&app, "GET", &private, &owner, Value::Null).await;
+    assert_eq!(before["data"]["status"], "done");
+    store.expire(deadline).unwrap();
+    store.expire(deadline + 1).unwrap();
+    let (_, alerts) = request(&app, "GET", "/notifications", &owner, Value::Null).await;
+    assert_eq!(alerts["data"][0]["status"], "closed");
+    assert_eq!(alerts["data"][0]["urgent"], false);
+    assert_eq!(alerts["data"][1]["status"], "done");
+    for key in [&staff, &owner] {
+        let (_, closed) = request(&app, "GET", &private, key, Value::Null).await;
+        assert_eq!(closed["data"]["allowedStatuses"], json!([]));
+        let attempt = json!({"revision":closed["data"]["revision"],"status":"waiting_support"});
+        assert_eq!(
+            request(&app, "PATCH", &private, key, attempt).await.0,
+            StatusCode::CONFLICT
+        );
+    }
+    drop(store);
     let user_path = format!("/users/{staff_id}");
     assert_eq!(
         request(
@@ -943,4 +976,38 @@ async fn retries_survive_restart_and_search_respects_internal_notes() {
     }
     let (_, view) = request(&second, "GET", "/tickets/1", ADMIN, Value::Null).await;
     assert_eq!(view["data"]["replies"].as_array().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn ticket_links_are_symmetric_and_respect_visibility() {
+    let directory = TempDir::new().unwrap();
+    let app = app(&directory);
+    let (_, alice) = user(&app, "Alice", "employee").await;
+    let (_, bob) = user(&app, "Bob", "employee").await;
+    let first = ticket(&app, &alice, "First").await + "/links";
+    let second = ticket(&app, &bob, "Second").await + "/links";
+    let link = json!({"ticketId":2,"add":true});
+    assert_eq!(
+        request(&app, "PATCH", &first, &alice, link.clone()).await.0,
+        StatusCode::NOT_FOUND
+    );
+    for _ in 0..2 {
+        let (_, links) = request(&app, "PATCH", &first, ADMIN, link.clone()).await;
+        assert_eq!(links["data"].as_array().unwrap().len(), 1);
+        assert_eq!(links["data"][0]["title"], "Second");
+    }
+    let (_, hidden) = request(&app, "GET", &first, &alice, Value::Null).await;
+    assert_eq!(hidden["data"], json!([]));
+    let (_, reverse) = request(&app, "GET", &second, ADMIN, Value::Null).await;
+    assert_eq!(reverse["data"][0]["title"], "First");
+    request(
+        &app,
+        "PATCH",
+        &second,
+        ADMIN,
+        json!({"ticketId":1,"add":false}),
+    )
+    .await;
+    let (_, empty) = request(&app, "GET", &first, ADMIN, Value::Null).await;
+    assert_eq!(empty["data"], json!([]));
 }

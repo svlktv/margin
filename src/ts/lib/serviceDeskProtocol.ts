@@ -31,16 +31,18 @@ export interface DeskSummary {
 }
 export interface DeskTicket extends DeskSummary {
 	lastUnreadNotice?: number;
+	closesAt?: number;
 	parts?: DeskPart[];
 	participants?: string[]; revision: number | null; description: string; documents?: DeskDocument[]; replies: DeskReply[]; events: DeskEvent[];
 	allowedStatuses: DeskStatus[]; createdAt: number;
 }
 export interface DeskNotice {
-	id: number; ticketId: number; title?: string; kind: DeskNoticeKind; status?: DeskStatus; read: boolean; createdAt: number;
+	id: number; ticketId: number; title?: string; kind: DeskNoticeKind; urgent?: boolean; status?: DeskStatus; read: boolean; createdAt: number;
 }
 export interface DeskConnection { origin: string; key: string }
 export interface DeskRequest { path: string; method?: 'GET' | 'POST' | 'PATCH'; body?: unknown }
-export interface DeskResponse<T> { status: number; data?: T; next?: number; unread?: number }
+export type DeskReminder = Pick<DeskSummary, 'id' | 'title'>;
+export interface DeskResponse<T> { needsReply?: DeskReminder[]; status: number; data?: T; next?: number; unread?: number }
 
 export const deskStatuses: DeskStatus[] = [ 'waiting_support', 'in_progress', 'waiting_response', 'done', 'closed' ];
 export const deskPriorities: DeskPriority[] = [ 'low', 'normal', 'high', 'critical' ];
@@ -68,7 +70,7 @@ export function requestTeamDesk<T> (accountId: string, request: DeskRequest, sig
 async function sendDesk<T> (origin: string, headers: Record<string, string>, credentials: RequestCredentials,
 	request: DeskRequest, signal: AbortSignal | undefined, transport: typeof fetch): Promise<DeskResponse<T>> {
 	const [ pathname ] = request.path.split('?');
-	if (!/^\/(?:me|session|common-spaces?|team-directory|queues|members|library|staff|tickets(?:\/\d+(?:\/(?:replies|participants))?)?|users(?:\/[a-f0-9-]+(?:\/access-key)?)?|notifications(?:\/\d+)?)$/.test(pathname)) {
+	if (!/^\/(?:me|session|common-spaces?|team-directory|queues|members|library|staff|tickets(?:\/\d+(?:\/(?:replies|participants|links))?)?|users(?:\/[a-f0-9-]+(?:\/access-key)?)?|notifications(?:\/\d+)?)$/.test(pathname)) {
 		throw new Error('path');
 	};
 	if (request.method && ![ 'GET', 'POST', 'PATCH' ].includes(request.method)) throw new Error('method');
@@ -88,5 +90,5 @@ async function sendDesk<T> (origin: string, headers: Record<string, string>, cre
 
 	if (!response.ok || response.status === 204) return { status: response.status };
 	const content = await response.json();
-	return { status: response.status, data: content.data, next: content.next, unread: content.unread };
+	return { status: response.status, data: content.data, next: content.next, unread: content.unread, needsReply: content.needsReply };
 }

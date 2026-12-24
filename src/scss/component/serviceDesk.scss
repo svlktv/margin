@@ -13,6 +13,7 @@ $transition: 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 	> .deskBadge { margin-left: auto; background: var(--color-system-accent-100); color: var(--color-text-inversion); border-radius: 10px; }
 	> .deskEntryLabel { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }
+.sidebarPage.pageVault > .marginDeskEntry.needsReply > .deskBadge { background: var(--color-system-destructive-100); }
 @container (max-width: 90px) {
 	.marginDeskEntry > .deskEntryLabel { display: none; }
 }
@@ -109,8 +110,9 @@ $transition: 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 	.deskRowPeople { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; min-width: 0; }
 	.deskRowPeople span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.deskRowPeople .icon { flex: none; color: inherit; }
-	.deskRowMeta { grid-column: 1 / -1; display: flex; align-items: center; gap: 0 8px; min-width: 0; white-space: nowrap; }
-	.deskRowMeta > * { flex: none; }
+	.deskRowMeta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-width: 0; white-space: nowrap; }
+	.deskRowMeta > * { flex: none; max-width: 100%; }
+	.deskRowMeta .deskStatus { white-space: normal; }
 	.deskRowMeta > .deskPriority { min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
 	.deskRowMeta > .deskRowDirection { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 	.deskRowMeta > .deskOwner { flex: none; min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
@@ -163,6 +165,12 @@ $transition: 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 	.deskText a:hover { border-color: currentColor; }
 	.deskTitle, .deskDescription, .deskReplyContent { user-select: text; }
 
+	.deskFieldLabel { @include text(common); display: block; font-weight: 600; margin-bottom: 8px; }
+	.deskNewTicket textarea.deskTitle { @include text(paragraph); font-weight: 500; padding: 10px 12px; border: 1px solid var(--color-shape-primary); border-radius: 8px; }
+	.deskNewTicket textarea.deskTitle:focus { border-color: var(--color-system-accent-100); }
+	.deskNewTicket .deskBlocks { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--color-shape-primary); }
+	.deskNewTicket .deskBlocks:focus-within { border-color: var(--color-system-accent-100); }
+	.deskNewTicket .deskActions > .deskQuietButton { margin-right: auto; }
 	.deskNewTicket {
 		input, textarea { display: block; width: 100%; padding: 0; border: 0; border-radius: 0; background: none; color: var(--color-text-primary); }
 		input { height: auto; }
@@ -176,6 +184,21 @@ $transition: 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 		.deskProperty { margin-left: 0; }
 	}
 	.deskActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
+
+	.deskDeadline { @include text(small); color: var(--color-text-secondary); margin: 0 0 12px; }
+	.deskUrgent, .deskRow.isUrgent { background: color-mix(in srgb, var(--color-orange) 14%, var(--color-bg-primary)); }
+	.deskUrgent { @include text(common); padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; font-weight: 600; overflow-wrap: anywhere; }
+	.deskUrgent button, .deskLinks .deskLinkResult, .deskLinkItem > button:first-child {
+		@include text(common); display: block; width: 100%; padding: 6px 0; text-align: left; background: none;
+		border: none; color: var(--color-text-primary); overflow-wrap: anywhere;
+	}
+	.deskUrgent button:hover, .deskLinkResult:hover, .deskLinkItem > button:first-child:hover { text-decoration: underline; }
+	.deskLinks { margin-top: 24px; }
+	.deskLinks + .deskThread { margin-top: 16px; }
+	.deskLinks .deskThreadHead { flex-wrap: wrap; }
+	.deskLinkItem { @include text(small); display: flex; gap: 4px 12px; flex-wrap: wrap; align-items: center; }
+	.deskLinkItem > button:first-child { flex: 1 1 160px; color: var(--color-system-accent-100); }
+	.deskLinkItem .deskStatus { white-space: normal; }
 
 	/* Conversation */
 	.deskThread { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--color-shape-secondary); }

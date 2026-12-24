@@ -3,7 +3,7 @@ import { Icon, Loader } from 'Component';
 import * as I from 'Interface';
 import { hostedWeb } from 'Lib/web/hosted';
 import { callDesk, noticeText } from 'Lib/serviceDesk';
-import { deskPriorities, deskStatuses, type DeskPart, type DeskNotice, type DeskPerson,
+import { deskPriorities, deskStatuses, type DeskReminder, type DeskPart, type DeskNotice, type DeskPerson,
 	type DeskQueue, type DeskSummary, type DeskTicket, type DeskUser } from 'Lib/serviceDeskProtocol';
 import { useQueueLayout } from './queueLayout';
 import { DeskDocumentLink, DeskText } from './documents';
@@ -13,7 +13,7 @@ type View = 'open' | 'all' | 'mine' | 'done' | 'notifications';
 type Draft = { body: string; parts: DeskPart[] };
 type ReplyMode = 'reply' | 'note';
 type ReplyDrafts = Partial<Record<ReplyMode, Draft>>;
-type Props = { accountId: string; user: DeskUser; unread: number; entry?: string; id?: number };
+type Props = { needsReply?: DeskReminder[]; accountId: string; user: DeskUser; unread: number; entry?: string; id?: number };
 const emptyTicket = () => ({ queueId: '', title: '', description: '', parts: [] as DeskPart[], priority: 'normal' });
 const contentError = (text: string, documents: unknown[]) => {
 	if (Array.from(text).length > 6000) return translate('marginDeskTextLimit');
@@ -140,7 +140,83 @@ const DeskParticipants = ({ accountId, ticket, canEdit, pending, onChange }: Par
 };
 
 
-const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
+const TicketLinks = ({ accountId, ticket, user, go }: Pick<Props, 'accountId' | 'user'> & {
+	ticket: DeskTicket; go: (id: number) => void;
+}) => {
+	const [ links, setLinks ] = useState<DeskSummary[]>([]);
+	const [ search, setSearch ] = useState<string>(null);
+	const [ matches, setMatches ] = useState<DeskSummary[]>(null);
+	const [ error, setError ] = useState('');
+	const [ pending, setPending ] = useState(false);
+	const path = '/tickets/' + ticket.id + '/links';
+	const staff = user.role !== 'employee';
+	const canEdit = staff || (ticket.author.id === user.id);
+	const query = search?.trim();
+
+	useEffect(() => {
+		const controller = new AbortController();
+		void callDesk<DeskSummary[]>(accountId, { path }, controller.signal)
+			.then(({ data }) => setLinks(data))
+			.catch(err => { if (!controller.signal.aborted) setError(err.message); });
+		return () => controller.abort();
+	}, [ accountId, path, ticket ]);
+
+	useEffect(() => {
+		if (query === undefined) return;
+		const controller = new AbortController();
+		const timer = window.setTimeout(() => {
+			const q = /^\d+$/.test(query) ? 'SD-' + query : query;
+			void callDesk<DeskSummary[]>(accountId, { path: '/tickets?q=' + encodeURIComponent(q) }, controller.signal)
+				.then(({ data }) => setMatches(data.filter(item => (item.id !== ticket.id) && (staff || (item.author.id === user.id))
+					&& !links.some(link => link.id === item.id)).slice(0, 6)))
+				.catch(err => { if (!controller.signal.aborted) setError(err.message); });
+		}, 200);
+		return () => { controller.abort(); window.clearTimeout(timer); };
+	}, [ accountId, query, links, ticket.id, staff, user.id ]);
+
+	const change = async (ticketId: number, add: boolean) => {
+		setPending(true);
+		setError('');
+		try {
+			const { data } = await callDesk<DeskSummary[]>(accountId, { path, method: 'PATCH', body: { ticketId, add } });
+			setLinks(data);
+			setSearch(null);
+		} catch (err) {
+			setError(err.message);
+		} finally {
+			setPending(false);
+		};
+	};
+
+	if (!canEdit && !links.length && !error) return null;
+	return <section className="deskLinks">
+		<div className="deskThreadHead">
+			<h2>{translate('marginDeskLinks')}</h2>
+			{canEdit ? <button type="button" className="deskQuietButton" aria-expanded={search !== null}
+				onClick={() => { setMatches(null); setSearch(search === null ? '' : null); }}>
+				{translate(search === null ? 'marginDeskLinkTicket' : 'commonCancel')}
+			</button> : null}
+		</div>
+		{links.map(item => <div className="deskLinkItem" key={item.id}>
+			<button type="button" onClick={() => go(item.id)}>{code(item.id)} · {item.title}</button>
+			<Status status={item.status} />
+			{canEdit && (staff || (item.author.id === user.id)) ? <button type="button" className="deskQuietButton" disabled={pending}
+				onClick={() => void change(item.id, false)}>{translate('marginDeskUnlinkTicket')}</button> : null}
+		</div>)}
+		{search !== null && canEdit ? <>
+			<div className="deskSearch"><Icon name="common/search" size={20} />
+				<input type="search" autoFocus aria-label={translate('marginDeskFindTicket')} placeholder={translate('marginDeskFindTicket')}
+					value={search} onChange={event => { setMatches(null); setSearch(event.target.value); }} />
+			</div>
+			{matches && !matches.length ? <p>{translate('marginDeskNoMatches')}</p> : null}
+			{matches?.map(item => <button type="button" className="deskLinkResult" key={item.id} disabled={pending}
+				onClick={() => void change(item.id, true)}>{code(item.id)} · {item.title}</button>)}
+		</> : null}
+		{error ? <div role="alert" className="deskError">{error}</div> : null}
+	</section>;
+};
+
+const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: Props) => {
 	const staff = user.role !== 'employee';
 	const [ view, setView ] = useState<View>(staff ? 'open' : 'all');
 	const [ query, setQuery ] = useState('');
@@ -578,6 +654,12 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 							<Icon name="plus/menu" size={16} />{translate('marginDeskNew')}
 						</button>
 					</div>
+					{needsReply.length ? <div className="deskUrgent" role="status">
+						<strong>{translate('marginDeskReplyNeeded')}</strong>
+						{needsReply.map(item => <button key={item.id} type="button" onClick={() => go(item.id)}>
+							{code(item.id)} · {item.title}
+						</button>)}
+					</div> : null}
 					<div className="deskViews">
 						{views.map(item => (
 							<button key={item.id} type="button" aria-pressed={item.active} onClick={item.select}>
@@ -612,7 +694,7 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 								}}>{translate('marginDeskReset')}</button> : null}
 							</div> : null}
 						{isInbox ? notices.map(notice => (
-							<button type="button" className={'deskRow' + (notice.read ? '' : ' isUnread')} key={notice.id} onClick={() => go(notice.ticketId)}>
+							<button type="button" className={'deskRow' + (notice.read ? '' : ' isUnread') + (notice.urgent ? ' isUrgent' : '')} key={notice.id} onClick={() => go(notice.ticketId)}>
 								<strong>{notice.title || noticeText(notice)}</strong>
 								<time title={displayDate(notice.createdAt)}>{shortDate(notice.createdAt)}</time>
 								<span className="deskRowMeta">{code(notice.ticketId)}{notice.title ? ' · ' + noticeText(notice) : ''}</span>
@@ -668,9 +750,6 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 							<button type="button" className="button blank size28" disabled={pending} onClick={() => update({ status: 'waiting_support' })}>
 								{translate('marginDeskReopen')}
 							</button>
-							<button type="button" className="button black size28" disabled={pending} onClick={() => update({ status: 'closed' })}>
-								{translate('marginDeskConfirm')}
-							</button>
 						</> : null}
 					</div> : null}
 				</div>
@@ -713,7 +792,8 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 							setListRevision(count => count + 1);
 						});
 					}}>
-						<textarea className="deskTitle" rows={1} disabled={pending} name="title" defaultValue={drafts.ticket.title} aria-label={translate('marginDeskSubject')}
+						<label className="deskFieldLabel" htmlFor="deskNewTitle">{translate('marginDeskSubject')}</label>
+						<textarea id="deskNewTitle" className="deskTitle" rows={1} disabled={pending} name="title" defaultValue={drafts.ticket.title} aria-label={translate('marginDeskSubject')}
 							onKeyDown={event => {
 								if ((event.key === 'Enter') && !event.nativeEvent.isComposing) {
 									event.preventDefault();
@@ -736,10 +816,12 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 								</DeskSelect>
 							</span>
 						</div>
+						<div className="deskFieldLabel">{translate('marginDeskDescription')}</div>
 						<DeskBlocks ref={editor} parts={drafts.ticket.parts} placeholder={translate('marginDeskDescriptionHint')} disabled={pending}
 							onChange={(parts, description) => saveTicket({ parts, description })} />
 						<div className="deskActions">
-							{attachButton}
+							<button className="deskQuietButton" type="button" disabled={pending} onMouseDown={e => e.preventDefault()}
+								onClick={() => editor.current?.attach()}><Icon name="type/attach" />{translate('marginDeskAttachArticle')}</button>
 							<button className="button black size28" type="submit" disabled={pending || (!!newDirection && !activeQueues.some(item => item.id === newDirection))}>{translate('marginDeskSubmit')}</button>
 							<button type="button" className="button blank size28" disabled={pending} onClick={() => {
 								saveTicket();
@@ -753,7 +835,7 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 						<h1 className="deskTitle">{visible.title}</h1>
 						<div className="deskStateRow">
 							<div className={'deskState ' + visible.status}>
-								{transitions.length ? <DeskSelect label={translate('marginDeskStatus')} value={visible.status} disabled={pending} onChange={changeStatus}
+								{!completed && transitions.length ? <DeskSelect label={translate('marginDeskStatus')} value={visible.status} disabled={pending} onChange={changeStatus}
 									options={[ visible.status, ...transitions ].map(value => ({ id: value, name: statusName(value) }))}>
 									{statusName(visible.status)}
 								</DeskSelect> : statusName(visible.status)}
@@ -762,9 +844,12 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 								<Icon name="arrow/chevron" size={12} />{translate(properties ? 'marginDeskHideProperties' : 'marginDeskProperties')}
 							</button>
 						</div>
+						{visible.closesAt ? <p className="deskDeadline">{translate('marginDeskCloseAt')} · {displayDate(visible.closesAt)}. {translate('marginDeskFinalClose')}</p> : null}
+						{(visible.status === 'waiting_response') && (visible.author.id === user.id) ?
+							<div className="deskUrgent" role="alert">{translate('marginDeskReplyNeeded')}</div> : null}
 						{properties ? <div className="deskDetails" role="group" aria-label={translate('marginDeskProperties')}>
 							<span>{translate('marginDeskAssignee')}</span>
-							{staff ? <DeskSelect label={translate('marginDeskAssignee')} value={visible.assignee || ''} disabled={pending} onChange={value => {
+							{staff && canReply ? <DeskSelect label={translate('marginDeskAssignee')} value={visible.assignee || ''} disabled={pending} onChange={value => {
 								if (!visible.assignee || mine) return update({ assignee: value });
 								S.Popup.open('confirm', { data: {
 									title: translate('marginDeskReassign'),
@@ -776,7 +861,7 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 								options={[ { id: '', name: translate('marginDeskUnassigned') }, ...team ]}>{authorName(visible.assignee)}</DeskSelect> :
 								<strong>{authorName(visible.assignee)}</strong>}
 							<span>{translate('marginDeskPriority')}</span>
-							{staff ? <DeskSelect label={translate('marginDeskPriority')} value={visible.priority} disabled={pending} onChange={value => update({ priority: value })}
+							{staff && canReply ? <DeskSelect label={translate('marginDeskPriority')} value={visible.priority} disabled={pending} onChange={value => update({ priority: value })}
 								options={priorityOptions()}><span className={'deskPriority ' + visible.priority}>{priorityName(visible.priority)}</span></DeskSelect> :
 								<strong className={'deskPriority ' + visible.priority}>{priorityName(visible.priority)}</strong>}
 							{queues.length ? <><span>{translate('marginDeskDirection')}</span><strong>{queueName(visible.queueId)}</strong></> : null}
@@ -790,6 +875,7 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 							{visible.documents?.map((document, index) => <DeskDocumentLink key={index} document={document} />)}
 						</>}
 						</div>
+						<TicketLinks accountId={accountId} ticket={visible} user={user} go={go} />
 						<section className="deskThread">
 							<div className="deskThreadHead"><h2>{translate('marginDeskConversation')}</h2>
 								<button className="deskQuietButton" type="button" aria-pressed={showActivity} onClick={() => setShowActivity(value => !value)}>

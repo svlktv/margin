@@ -9,16 +9,18 @@ const DeskEntry = ({ compact }: { compact: boolean }) => {
 	const accountId = S.Auth.account?.id || '';
 	useCommonSpace(accountId);
 	const allowed = useDeskAccess();
-	const unread = useDeskUnread(allowed ? accountId : '');
+	const { unread, needsReply } = useDeskUnread(allowed ? accountId : '');
 	const { pathname } = useLocation();
 	const active = pathname.split('/')[2] === 'service-desk';
 	if (!accountId || !allowed) return null;
+	const urgent = !!needsReply.length;
+	const label = translate(urgent ? 'marginDeskReplyNeeded' : 'marginDeskTitle');
 	return (
-		<button className="marginDeskEntry" type="button" aria-label={translate('marginDeskTitle')} aria-current={active ? 'page' : undefined}
-			title={translate('marginDeskTitle')} onClick={() => U.Router.go('/main/service-desk', {})}>
+		<button className={'marginDeskEntry' + (urgent ? ' needsReply' : '')} type="button" aria-label={translate('marginDeskTitle')} aria-current={active ? 'page' : undefined}
+			title={label} onClick={() => U.Router.go('/main/service-desk', {})}>
 			<Icon name="type/ticket" />
-			{compact ? null : <span className="deskEntryLabel">{translate('marginDeskTitle')}</span>}
-			{unread ? <span className="deskBadge" aria-label={translate('marginDeskUnread') + ': ' + unread}>{unread > 99 ? '99+' : unread}</span> : null}
+			{compact ? null : <span className="deskEntryLabel">{label}</span>}
+			{urgent ? <span className="deskBadge" role="status" aria-label={label}>!</span> : unread ? <span className="deskBadge" aria-label={translate('marginDeskUnread') + ': ' + unread}>{unread > 99 ? '99+' : unread}</span> : null}
 		</button>
 	);
 };

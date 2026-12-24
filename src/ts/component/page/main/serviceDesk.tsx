@@ -32,7 +32,7 @@ const PageServiceDesk = () => {
 	if (!allowed) return null;
 
 	return session ? (
-		<DeskWorkspace key={[ accountId, session.user.id, session.user.role ].join('/')} accountId={accountId} user={session.user} unread={session.unread} id={id} entry={routeId} />
+		<DeskWorkspace key={[ accountId, session.user.id, session.user.role ].join('/')} accountId={accountId} user={session.user} unread={session.unread} needsReply={session.needsReply} id={id} entry={routeId} />
 	) : (
 		<div className="marginDesk">
 			<header className="deskHeader">

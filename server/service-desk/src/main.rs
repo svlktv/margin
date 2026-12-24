@@ -308,6 +308,7 @@ async fn create_ticket(
             created_at,
             updated_at: created_at,
             participants: BTreeSet::new(),
+            linked: BTreeSet::new(),
             replies: Vec::new(),
             events: Vec::new(),
         };
@@ -336,6 +337,66 @@ fn visible_ticket<'a>(data: &'a Data, id: u64, user: &User) -> Result<&'a Ticket
         .get(&id)
         .filter(|ticket| ticket.readable(user))
         .ok_or_else(Fault::missing)
+}
+
+fn links_for(data: &Data, id: u64, user: &User) -> JsonResult {
+    let ticket = visible_ticket(data, id, user)?;
+    let links = ticket
+        .linked
+        .iter()
+        .filter_map(|other| visible_ticket(data, *other, user).ok())
+        .map(|other| other.summary(user))
+        .collect::<Vec<_>>();
+    ok(json!(links))
+}
+
+async fn ticket_links(
+    State(store): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<u64>,
+) -> JsonResult {
+    run(store, headers, false, move |data, user| {
+        links_for(data, id, &user)
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct LinkChange {
+    ticket_id: u64,
+    add: bool,
+}
+
+async fn change_link(
+    State(store): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<u64>,
+    Json(input): Json<LinkChange>,
+) -> JsonResult {
+    run(store, headers, true, move |data, user| {
+        let other = input.ticket_id;
+        if id == other {
+            return Err(Fault::invalid());
+        }
+        for target in [id, other] {
+            let ticket = visible_ticket(data, target, &user)?;
+            if !user.role.staff() && user.id != ticket.author.id {
+                return Err(Fault::forbidden());
+            }
+        }
+        // Both directions commit together. Linking never grants access to either ticket.
+        for (from, to) in [(id, other), (other, id)] {
+            let ticket = data.tickets.get_mut(&from).expect("authorized ticket");
+            if input.add {
+                ticket.linked.insert(to);
+            } else {
+                ticket.linked.remove(&to);
+            }
+        }
+        links_for(data, id, &user)
+    })
+    .await
 }
 
 async fn get_ticket(
@@ -378,6 +439,9 @@ async fn patch_ticket(
             return Err(Fault::forbidden());
         }
         if staff && input.revision != Some(ticket.revision) {
+            return Err(Fault::conflict());
+        }
+        if ticket.status == Status::Closed {
             return Err(Fault::conflict());
         }
         let status = input.status.filter(|status| *status != ticket.status);
@@ -428,11 +492,11 @@ async fn patch_ticket(
         let author = ticket.author.id.clone();
         let current_assignee = ticket.assignee.clone();
         if status.is_some() {
-            let recipients = [Some(author), current_assignee]
+            let recipients = [Some(author.clone()), current_assignee]
                 .into_iter()
                 .flatten()
                 .chain(participants)
-                .filter(|id| id != &user.id)
+                .filter(|id| id != &user.id || id == &author)
                 .collect::<BTreeSet<_>>();
             data.notify(id, recipients, NoticeKind::StatusChanged);
         }
@@ -619,7 +683,6 @@ async fn reply(
         }
         if next.is_some() {
             recipients.insert(author);
-            recipients.remove(&user.id);
             data.notify(id, recipients, NoticeKind::StatusChanged);
         } else {
             data.notify(id, recipients, NoticeKind::Reply);
@@ -823,16 +886,38 @@ async fn notifications(
         } else {
             None
         };
+        let mut needs_reply = data
+            .tickets
+            .values()
+            .filter(|t| t.author.id == user.id && t.status == Status::WaitingResponse)
+            .collect::<Vec<_>>();
+        needs_reply.sort_by_key(|t| t.updated_at);
+        let needs_reply = needs_reply
+            .into_iter()
+            .map(|t| json!({"id":t.id, "title":t.title}))
+            .collect::<Vec<_>>();
         let items: Vec<_> = items
             .into_iter()
             .map(|notice| {
                 let mut item = json!(notice);
-                item["title"] = json!(data.tickets[&notice.ticket_id].title);
+                let ticket = &data.tickets[&notice.ticket_id];
+                item["title"] = json!(ticket.title);
+                item["urgent"] = json!(
+                    notice.status == Some(Status::WaitingResponse)
+                        && ticket.author.id == user.id
+                        && ticket.status == Status::WaitingResponse
+                        && ticket
+                            .events
+                            .iter()
+                            .rev()
+                            .find(|event| event.status.is_some())
+                            .is_some_and(|event| event.created_at <= notice.created_at)
+                );
                 item
             })
             .collect();
         Ok(Json(
-            json!({ "data": items, "unread": unread, "next": next }),
+            json!({ "data": items, "unread": unread, "next": next, "needsReply": needs_reply }),
         ))
     })
     .await
@@ -896,6 +981,7 @@ fn router(store: App, origins: Vec<HeaderValue>) -> Router {
         .route("/queues", get(queues::list).post(queues::save))
         .route("/library", patch(team::library))
         .route("/members", get(team::members))
+        .route("/tickets/{id}/links", get(ticket_links).patch(change_link))
         .route("/tickets/{id}/participants", patch(team::participant))
         .route("/me", get(me))
         .route("/tickets", get(tickets).post(create_ticket))
@@ -964,7 +1050,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .map_err(|fault| format!("Service Desk initialization failed: {}", fault.1))?;
     }
+    store
+        .expire(now())
+        .map_err(|fault| format!("Cannot close expired tickets: {}", fault.1))?;
     let store = Arc::new(store);
+    let timer_store = store.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+            let db = timer_store.clone();
+            if !matches!(
+                tokio::task::spawn_blocking(move || db.expire(now())).await,
+                Ok(Ok(()))
+            ) {
+                eprintln!("Service Desk: failed to close expired tickets, retrying");
+            }
+        }
+    });
     let origins = env::var("MARGIN_DESK_ORIGINS").unwrap_or_default();
     let mut parsed = Vec::new();
     for origin in origins
