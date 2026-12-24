@@ -37,6 +37,7 @@
 {% if member.login != user.login %}
 <input type="hidden" name="login" value="{{ member.login }}">
 <button name="action" value="{{ 'disable-desk' if member.desk else 'enable-desk' }}">{{ "Отключить" if member.desk else "Включить" }} Service Desk</button>
+{% if member.enabled %}<button name="action" value="recover">Выдать код восстановления</button>{% endif %}
 <button name="action" value="{{ 'block' if member.enabled else 'allow' }}">{{ "Заблокировать" if member.enabled else "Разблокировать" }}</button>
 {% endif %}
 </form>

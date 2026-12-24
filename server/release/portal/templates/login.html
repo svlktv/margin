@@ -44,20 +44,22 @@
 <div class="label description">Попросите владельца команды прислать действующую ссылку.</div>
 <a href="/team/login" class="button accent size48">Войти</a>
 {% else %}
-<form class="form" method="post" action="/team/{{ 'join' if join else 'login' }}">
+<form class="form" method="post" action="/team/{{ 'recover' if recover else 'join' if join else 'login' }}">
 <div class="state stateInput">
-<div class="title">{{ 'Создать аккаунт' if join else 'С возвращением!' }}</div>
-<div class="label description">{{ 'Придумайте логин и пароль для входа в Margin' if join else 'Введите логин и пароль для входа в Margin' }}</div>
+<div class="title">{{ 'Новый пароль' if recover else 'Создать аккаунт' if join else 'С возвращением!' }}</div>
+<div class="label description">{{ 'Получите у владельца команды одноразовый код и придумайте новый пароль' if recover else 'Пароль изменён. Войдите с новым паролем' if request.args.changed else 'Придумайте логин и пароль для входа в Margin' if join else 'Введите логин и пароль для входа в Margin' }}</div>
 {% if error %}<div role="alert" class="error">{{ error }}</div>{% endif %}
 {% if join %}<input type="hidden" name="invite" value="{{ invite }}">{% endif %}
 <div class="credentials">
-<input class="input input-text size40" aria-label="Логин" required autofocus name="login" value="{{ login }}" maxlength="56" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Логин">
-<input class="input input-password size40" aria-label="Пароль" type="password" name="password" required autocomplete="{{ 'new-password' if join else 'current-password' }}" {% if join %}minlength="12" placeholder="Пароль от 12 символов"{% else %}placeholder="Пароль"{% endif %}>
-{% if join %}<input class="input input-password size40" type="password" name="confirm" aria-label="Повторите пароль" placeholder="Повторите пароль" required autocomplete="new-password">{% endif %}
+{% if recover %}<input class="input input-text size40" aria-label="Код восстановления" name="code" required autofocus autocomplete="one-time-code" placeholder="Код восстановления">
+{% else %}<input class="input input-text size40" aria-label="Логин" required autofocus name="login" value="{{ login }}" maxlength="56" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Логин">{% endif %}
+<input class="input input-password size40" aria-label="Пароль" type="password" name="password" required autocomplete="{{ 'new-password' if join or recover else 'current-password' }}" {% if join or recover %}minlength="12" placeholder="Пароль от 12 символов"{% else %}placeholder="Пароль"{% endif %}>
+{% if join or recover %}<input class="input input-password size40" type="password" name="confirm" aria-label="Повторите пароль" placeholder="Повторите пароль" required autocomplete="new-password">{% endif %}
 </div>
 <div class="buttons">
-<button class="button accent size48" type="submit"><span class="txt">{{ 'Создать аккаунт' if join else 'Войти' }}</span></button>
-{% if join %}<a class="small" href="/team/login">У меня уже есть аккаунт</a>
+<button class="button accent size48" type="submit"><span class="txt">{{ 'Сохранить пароль' if recover else 'Создать аккаунт' if join else 'Войти' }}</span></button>
+{% if not join and not recover %}<a class="small" href="/team/recover">Забыли пароль?</a>{% endif %}
+{% if join or recover %}<a class="small" href="/team/login">У меня уже есть аккаунт</a>
 {% elif mode == 'open' %}<a class="small" href="/team/join">Создать аккаунт</a>
 {% elif mode == 'invite' %}<div class="label">Для регистрации откройте приглашение команды</div>{% endif %}
 </div>

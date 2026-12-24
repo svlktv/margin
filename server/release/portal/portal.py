@@ -20,13 +20,14 @@ CAPACITY = max(1, int(os.getenv("MARGIN_TEAM_CAPACITY", "256")))
 OWNER = os.environ["MARGIN_DESK_TEAM_ADMIN"]
 COOKIE = "__Host-margin" if ORIGIN.startswith("https://") else "margin-local"
 PASSWORDS = PasswordHasher(parallelism=2)
-KEY = Fernet(Path("/config/key").read_bytes())
+ROOT = Path(os.environ.get("MARGIN_PORTAL_ROOT", "/"))
+KEY = Fernet(Path(ROOT, "config/key").read_bytes())
 LIFETIME = 86400 * 14
 
 
 @contextmanager
 def database():
-    with closing(sqlite3.connect("/data/team.db", timeout=10)) as db:
+    with closing(sqlite3.connect(ROOT / "data/team.db", timeout=10)) as db:
         db.row_factory = sqlite3.Row
         with db:
             yield db
@@ -38,22 +39,40 @@ def digest(value):
 
 with database() as db:
     db.executescript("""
+        CREATE TABLE IF NOT EXISTS installation (id INTEGER PRIMARY KEY, key_id TEXT NOT NULL, owner TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS users (
             login TEXT PRIMARY KEY, password TEXT NOT NULL, enabled INTEGER DEFAULT 1,
             slot TEXT UNIQUE NOT NULL, profile TEXT UNIQUE, vault BLOB, created INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, login TEXT, expires INTEGER);
         CREATE TABLE IF NOT EXISTS policy (id INTEGER PRIMARY KEY, mode TEXT, invite TEXT);
+        CREATE TABLE IF NOT EXISTS recovery (
+            login TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS attempts (ip TEXT PRIMARY KEY, count INTEGER, expires INTEGER);
     """)
     db.execute("BEGIN IMMEDIATE")
+    fingerprint = hashlib.sha256(Path(ROOT, "config/key").read_bytes()).hexdigest()
+    binding = db.execute("SELECT key_id,owner FROM installation WHERE id=1").fetchone()
+    if binding:
+        if tuple(binding) != (fingerprint, OWNER):
+            raise RuntimeError("Проверьте ключ и владельца установки Margin")
+    else:
+        # Validate the existing profile keys before binding a pre-0.2.3 installation.
+        if db.execute("SELECT 1 FROM users").fetchone() and not db.execute(
+            "SELECT 1 FROM users WHERE login=?", (OWNER,)
+        ).fetchone():
+            raise RuntimeError("Владелец отсутствует в базе Margin")
+        for row in db.execute("SELECT vault FROM users WHERE vault IS NOT NULL"):
+            KEY.decrypt(row["vault"])
+        db.execute("INSERT INTO installation VALUES(1,?,?)", (fingerprint, OWNER))
     # Preserve access for accounts created before the per-user setting existed.
     if "desk" not in {row["name"] for row in db.execute("PRAGMA table_info(users)")}:
         db.execute("ALTER TABLE users ADD COLUMN desk INTEGER NOT NULL DEFAULT 1")
     if "new_desk" not in {row["name"] for row in db.execute("PRAGMA table_info(policy)")}:
         db.execute("ALTER TABLE policy ADD COLUMN new_desk INTEGER NOT NULL DEFAULT 0")
     db.execute("INSERT OR IGNORE INTO users(login,password,slot,created) VALUES(?,?,?,?)",
-               (OWNER, Path("/config/owner").read_text().strip(), secrets.token_hex(16), int(time.time())))
+               (OWNER, Path(ROOT, "config/owner").read_text().strip(), secrets.token_hex(16), int(time.time())))
     db.execute("INSERT OR IGNORE INTO policy(id,mode,invite) VALUES(1, 'invite', ?)", (secrets.token_urlsafe(32),))
 
 
@@ -62,7 +81,7 @@ def policy(db):
 
 
 def ready(user):
-    return Path("/status", user["slot"]).is_file()
+    return Path(ROOT, "status", user["slot"]).is_file()
 
 
 @app.before_request
@@ -126,7 +145,7 @@ def login(page):
         encoded = PASSWORDS.hash(password)
     else:
         try:
-            PASSWORDS.verify(user["password"] if user else Path("/config/owner").read_text().strip(), password)
+            PASSWORDS.verify(user["password"] if user else Path(ROOT, "config/owner").read_text().strip(), password)
         except VerifyMismatchError:
             return form("Проверьте логин и пароль или обратитесь к владельцу.", 401)
         if not user or not user["enabled"]:
@@ -238,6 +257,16 @@ def manage():
                 abort(400)
             db.execute("UPDATE policy SET mode=?, invite=? WHERE mode<>?", (mode, secrets.token_urlsafe(32), mode))
             db.execute("UPDATE policy SET new_desk=?", (request.form.get("new_desk") == "yes",))
+        elif action == "recover":
+            login = request.form.get("login")
+            db.execute("BEGIN IMMEDIATE")
+            if login == OWNER or not db.execute("SELECT 1 FROM users WHERE login=? AND enabled", (login,)).fetchone():
+                abort(400)
+            if not db.execute("SELECT 1 FROM sessions WHERE id=? AND login=?", (g.session, OWNER)).fetchone():
+                abort(403)
+            code = secrets.token_urlsafe(24)
+            db.execute("INSERT OR REPLACE INTO recovery VALUES(?,?,?)", (login, digest(code), int(time.time()) + 900))
+            return render_template("recovery.html", login=login, code=code)
         elif action == "rotate":
             db.execute("UPDATE policy SET invite=?", (secrets.token_urlsafe(32),))
         elif action in ("enable-desk", "disable-desk"):
@@ -254,6 +283,7 @@ def manage():
                 return redirect("/team/account?full=1", 303)
             db.execute("UPDATE users SET enabled=? WHERE login=?", (action == "allow", login))
             db.execute("DELETE FROM sessions WHERE login=?", (login,))
+            db.execute("DELETE FROM recovery WHERE login=?", (login,))
         else:
             abort(400)
     return redirect("/team/account", 303)
@@ -293,7 +323,39 @@ def change_password():
         if not updated.rowcount:
             abort(403)
         db.execute("DELETE FROM sessions WHERE login=? AND id<>?", (g.user["login"], g.session))
+        db.execute("DELETE FROM recovery WHERE login=?", (g.user["login"],))
     return redirect("/team/account?password=changed#password", 303)
+
+
+@app.route("/team/recover", methods=["GET", "POST"])
+def recover():
+    if g.user:
+        return redirect("/team/account#password")
+    if request.method == "GET":
+        return render_template("login.html", recover=True)
+
+    def invalid(message):
+        return render_template("login.html", recover=True, error=message), 400
+
+    password = request.form.get("password", "")
+    if len(password) < 12 or password != request.form.get("confirm"):
+        return invalid("Нужно не менее 12 символов. Проверьте оба поля пароля.")
+    code = digest(request.form.get("code", "").strip())
+    expired = "Код недействителен или истёк. Попросите у владельца новый код."
+    with database() as db:
+        row = db.execute("SELECT login FROM recovery WHERE code=? AND expires>? AND login<>?",
+                         (code, int(time.time()), OWNER)).fetchone()
+    if not row:
+        return invalid(expired)
+    encoded = PASSWORDS.hash(password)
+    with database() as db:
+        if not db.execute("DELETE FROM recovery WHERE code=? AND expires>?", (code, int(time.time()))).rowcount:
+            return invalid(expired)
+        login = row["login"]
+        if not db.execute("UPDATE users SET password=? WHERE login=? AND enabled", (encoded, login)).rowcount:
+            abort(403)
+        db.execute("DELETE FROM sessions WHERE login=?", (login,))
+    return redirect("/team/login?changed=1", 303)
 
 
 @app.get("/team/theme.js")
