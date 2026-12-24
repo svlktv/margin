@@ -891,3 +891,50 @@ async fn routing_preserves_ticket_visibility_and_survives_staff_changes() {
         2
     );
 }
+
+#[tokio::test]
+async fn retries_survive_restart_and_search_respects_internal_notes() {
+    let directory = TempDir::new().unwrap();
+    let first = app(&directory);
+    let (_, employee) = user(&first, "Reader", "employee").await;
+    let ticket = json!({"requestId":uuid::Uuid::new_v4().to_string(), "title":"Connection", "description":"Help"});
+    assert_eq!(
+        request(&first, "POST", "/tickets", &employee, ticket.clone())
+            .await
+            .0,
+        StatusCode::CREATED
+    );
+    drop(first);
+    let second = app(&directory);
+    let (_, value) = request(&second, "POST", "/tickets", &employee, ticket).await;
+    assert_eq!(value["data"]["id"], 1);
+    for internal in [true, false] {
+        let text = if internal { "secretword" } else { "publicword" };
+        let reply =
+            json!({"requestId":uuid::Uuid::new_v4().to_string(), "body":text, "internal":internal});
+        for _ in 0..2 {
+            assert_eq!(
+                request(&second, "POST", "/tickets/1/replies", ADMIN, reply.clone())
+                    .await
+                    .0,
+                StatusCode::OK
+            );
+        }
+        for key in [ADMIN, employee.as_str()] {
+            let (_, result) = request(
+                &second,
+                "GET",
+                &format!("/tickets?q={text}"),
+                key,
+                Value::Null,
+            )
+            .await;
+            assert_eq!(
+                result["data"].as_array().unwrap().len(),
+                usize::from(!internal || key == ADMIN)
+            );
+        }
+    }
+    let (_, view) = request(&second, "GET", "/tickets/1", ADMIN, Value::Null).await;
+    assert_eq!(view["data"]["replies"].as_array().unwrap().len(), 2);
+}

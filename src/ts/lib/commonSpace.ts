@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import * as I from 'Interface';
 import { requestTeamDesk } from './serviceDeskProtocol';
-import { hostedWeb } from './web/hosted';
+import { hostedWeb, teamProfile, teamServer } from './web/hosted';
 
 interface SpaceInvite {
 	spaceId: string;
@@ -145,6 +145,10 @@ export function useCommonSpace (accountId: string) {
 			if (pending || !S.Common.space || (S.Auth.account?.id !== accountId)) return;
 			pending = true;
 			try {
+				if (teamServer) {
+					const { profile } = await teamProfile();
+					if (profile !== accountId) return;
+				};
 				if (navigator.locks) {
 					await navigator.locks.request(storageKey(accountId), () => reconcile(accountId));
 				} else {

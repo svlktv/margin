@@ -7,15 +7,20 @@
 {% if owner %}
 <section>
 <h2>Регистрация сотрудников</h2>
+{% set used = people | selectattr('enabled') | list | length %}
+<p>Активных аккаунтов {{ used }} из {{ capacity }}. Заблокированные аккаунты сохраняют данные и освобождают место.</p>
+{% if used >= capacity %}<p role="alert">Свободных мест нет. Для регистрации или разблокировки освободите место или увеличьте лимит сервера.</p>{% endif %}
 <form method="post" action="/team/manage" class="row">
 <select aria-label="Регистрация" name="mode">
 {% for key, title in [('invite','По ссылке команды'),('open','Открыта для всех'),('closed','Закрыта')] %}
 <option value="{{ key }}" {% if rule.mode == key %}selected{% endif %}>{{ title }}</option>
 {% endfor %}
-</select><button class="primary" name="action" value="registration">Сохранить</button>
+</select>
+<label style="margin:0"><input style="width:auto" type="checkbox" name="new_desk" value="yes" {% if rule.new_desk %}checked{% endif %}> Service Desk для новых сотрудников</label>
+<button class="primary" name="action" value="registration">Сохранить</button>
 </form>
 {% if rule.mode != 'closed' %}
-<p>{{ "Любой посетитель сервера" if rule.mode == "open" else "Любой получивший эту ссылку" }} сможет создать аккаунт, читать общие инструкции и отправлять заявки. Смена режима отменяет прежнюю ссылку с приглашением.</p>
+<p>{{ "Любой посетитель сервера" if rule.mode == "open" else "Любой получивший эту ссылку" }} сможет создать аккаунт, получить доступ ко всем общим пространствам{% if rule.new_desk %} и отправлять заявки в Service Desk{% endif %}. Настройка Service Desk действует только на новые аккаунты. Смена режима отменяет прежнюю ссылку с приглашением.</p>
 <div class="copy"><input id="link" readonly aria-label="Ссылка для регистрации" value="{{ link }}"><button type="button" id="copy">Копировать</button></div>
 {% if rule.mode == 'invite' %}
 <form method="post" action="/team/manage"><button name="action" value="rotate">Заменить ссылку</button></form>
@@ -28,9 +33,10 @@
 <label>Поиск по логину<input type="search" id="search" autocomplete="off"></label>
 {% for member in people %}
 <form class="row member" method="post" action="/team/manage" data-login="{{ member.login }}">
-<div><strong>{{ member.login }}</strong><small>{{ "Владелец" if user.login == member.login else "Заблокирован" if not member.enabled else "Профиль создан" if member.profile else "Первый вход" }}</small></div>
+<div><strong>{{ member.login }}</strong><small>{{ "Владелец" if user.login == member.login else "Заблокирован" if not member.enabled else "Профиль создан" if member.profile else "Первый вход" }}</small><small>Service Desk {{ "включён" if member.desk else "отключён" }}</small></div>
 {% if member.login != user.login %}
 <input type="hidden" name="login" value="{{ member.login }}">
+<button name="action" value="{{ 'disable-desk' if member.desk else 'enable-desk' }}">{{ "Отключить" if member.desk else "Включить" }} Service Desk</button>
 <button name="action" value="{{ 'block' if member.enabled else 'allow' }}">{{ "Заблокировать" if member.enabled else "Разблокировать" }}</button>
 {% endif %}
 </form>

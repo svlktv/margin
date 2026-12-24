@@ -256,6 +256,8 @@ pub struct Data {
     pub library_space_id: Option<String>,
     pub accounts: BTreeMap<String, Account>,
     pub tickets: BTreeMap<u64, Ticket>,
+    #[serde(default)]
+    pub submissions: BTreeMap<String, (u64, String)>,
     pub notices: Vec<Notice>,
     pub next_notice: u64,
 }

@@ -23,11 +23,14 @@ base = base[:start] + """	@loginAssets path /css/style.css /img/logo/margin.png
 		route {
 			request_header -X-Margin-Login
 			request_header -X-Margin-Slot
+			request_header -X-Margin-Desk
 			forward_auth portal:8080 {
 				uri /internal/check
-				copy_headers X-Margin-Login X-Margin-Slot
+				copy_headers X-Margin-Login X-Margin-Slot X-Margin-Desk
 			}
 			request_header -Cookie
+			@documentsOnly expression `path('/api/service-desk/v1/*') && {http.request.header.X-Margin-Desk} != 'yes' && !(method('GET') && path('/api/service-desk/v1/common-space'))`
+			respond @documentsOnly 403
 """ + base[end:]
 base = base.replace("worker-{http.auth.user.id}", "margin-vault-{http.request.header.X-Margin-Slot}")
 base = base.replace("{http.auth.user.id}", "{http.request.header.X-Margin-Login}")

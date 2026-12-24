@@ -1,4 +1,4 @@
-import { teamServer } from 'Lib/web/hosted';
+import { teamServer, useDeskAccess } from 'Lib/web/hosted';
 import { isCommonSpace } from 'Lib/commonSpace';
 import React, { forwardRef, useRef, useEffect, useState } from 'react';
 import { Icon, IconObject, Label } from 'Component';
@@ -16,6 +16,7 @@ const HEIGHT_DIV = 12;
 
 const SidebarPageSettingsIndex = forwardRef<{}, I.SidebarPageComponent>((props, ref) => {
 
+	const deskAllowed = useDeskAccess();
 	const { page } = props;
 	const { data } = S.Membership;
 	const product = data?.getTopProduct();
@@ -121,7 +122,7 @@ const SidebarPageSettingsIndex = forwardRef<{}, I.SidebarPageComponent>((props, 
 			{
 				id: 'team', name: translate('marginTeamSettings'), children: [
 					{ id: 'spaceList', iconParam: { name: 'settings/spaces' } },
-					{ id: 'serviceDesk', iconParam: { name: 'type/ticket' } },
+					deskAllowed ? { id: 'serviceDesk', iconParam: { name: 'type/ticket' } } : null,
 				],
 			},
 			{

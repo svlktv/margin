@@ -16,6 +16,7 @@ from flask import Flask, abort, g, jsonify, make_response, redirect, render_temp
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 8192
 ORIGIN = os.environ["MARGIN_WEB_ORIGIN"]
+CAPACITY = max(1, int(os.getenv("MARGIN_TEAM_CAPACITY", "256")))
 OWNER = os.environ["MARGIN_DESK_TEAM_ADMIN"]
 COOKIE = "__Host-margin" if ORIGIN.startswith("https://") else "margin-local"
 PASSWORDS = PasswordHasher(parallelism=2)
@@ -45,9 +46,15 @@ with database() as db:
         CREATE TABLE IF NOT EXISTS policy (id INTEGER PRIMARY KEY, mode TEXT, invite TEXT);
         CREATE TABLE IF NOT EXISTS attempts (ip TEXT PRIMARY KEY, count INTEGER, expires INTEGER);
     """)
+    db.execute("BEGIN IMMEDIATE")
+    # Preserve access for accounts created before the per-user setting existed.
+    if "desk" not in {row["name"] for row in db.execute("PRAGMA table_info(users)")}:
+        db.execute("ALTER TABLE users ADD COLUMN desk INTEGER NOT NULL DEFAULT 1")
+    if "new_desk" not in {row["name"] for row in db.execute("PRAGMA table_info(policy)")}:
+        db.execute("ALTER TABLE policy ADD COLUMN new_desk INTEGER NOT NULL DEFAULT 0")
     db.execute("INSERT OR IGNORE INTO users(login,password,slot,created) VALUES(?,?,?,?)",
                (OWNER, Path("/config/owner").read_text().strip(), secrets.token_hex(16), int(time.time())))
-    db.execute("INSERT OR IGNORE INTO policy VALUES(1, 'invite', ?)", (secrets.token_urlsafe(32),))
+    db.execute("INSERT OR IGNORE INTO policy(id,mode,invite) VALUES(1, 'invite', ?)", (secrets.token_urlsafe(32),))
 
 
 def policy(db):
@@ -130,11 +137,11 @@ def login(page):
         if join:
             if not allowed(policy(db), invite):
                 return form("Ссылка больше не действует.", 403)
-            if db.execute("SELECT count(*) FROM users").fetchone()[0] >= 256:
+            if db.execute("SELECT count(*) FROM users WHERE enabled").fetchone()[0] >= CAPACITY:
                 return form("Достигнут лимит команды. Обратитесь к владельцу.", 409)
             try:
-                db.execute("INSERT INTO users(login,password,slot,created) VALUES(?,?,?,?)",
-                           (login, encoded, secrets.token_hex(16), now))
+                db.execute("INSERT INTO users(login,password,slot,created,desk) VALUES(?,?,?,?,?)",
+                           (login, encoded, secrets.token_hex(16), now, policy(db)["new_desk"]))
             except sqlite3.IntegrityError:
                 return form("Этот логин занят. Выберите другой.", 409)
         elif not db.execute("SELECT 1 FROM users WHERE login=? AND enabled AND password=?",
@@ -170,7 +177,8 @@ def check():
         return redirect("/team/login") if request.headers.get("Sec-Fetch-Mode") == "navigate" else ("", 401)
     if not ready(g.user):
         return redirect("/team/start")
-    return "", 200, {"X-Margin-Login": g.user["login"], "X-Margin-Slot": g.user["slot"]}
+    return "", 200, {"X-Margin-Login": g.user["login"], "X-Margin-Slot": g.user["slot"],
+                     "X-Margin-Desk": "yes" if g.user["desk"] else "no"}
 
 
 @app.route("/team/profile", methods=["GET", "POST"])
@@ -178,7 +186,7 @@ def profile():
     if not g.user or request.headers.get("X-Margin-Client") != "web":
         abort(403)
     if request.method == "GET":
-        return jsonify(login=g.user["login"], owner=g.user["login"] == OWNER, profile=g.user["profile"])
+        return jsonify(login=g.user["login"], desk=bool(g.user["desk"]), owner=g.user["login"] == OWNER, profile=g.user["profile"])
     body = request.get_json()
     if not isinstance(body, dict):
         abort(400)
@@ -211,11 +219,11 @@ def account():
     with database() as db:
         owner = g.user["login"] == OWNER
         rule = policy(db)
-        people = db.execute("SELECT login,enabled,profile FROM users ORDER BY created").fetchall() if owner else []
+        people = db.execute("SELECT login,enabled,profile,desk FROM users ORDER BY created").fetchall() if owner else []
     link = ORIGIN + "/team/join"
     if rule["mode"] == "invite":
         link += "?invite=" + rule["invite"]
-    return render_template("account.html", user=g.user, people=people, owner=owner, rule=rule, link=link)
+    return render_template("account.html", user=g.user, people=people, owner=owner, rule=rule, link=link, capacity=CAPACITY)
 
 
 @app.post("/team/manage")
@@ -229,12 +237,21 @@ def manage():
             if mode not in ("closed", "invite", "open"):
                 abort(400)
             db.execute("UPDATE policy SET mode=?, invite=? WHERE mode<>?", (mode, secrets.token_urlsafe(32), mode))
+            db.execute("UPDATE policy SET new_desk=?", (request.form.get("new_desk") == "yes",))
         elif action == "rotate":
             db.execute("UPDATE policy SET invite=?", (secrets.token_urlsafe(32),))
+        elif action in ("enable-desk", "disable-desk"):
+            login = request.form.get("login")
+            if not login or login == OWNER:
+                abort(403)
+            db.execute("UPDATE users SET desk=? WHERE login=?", (action == "enable-desk", login))
         elif action in ("block", "allow"):
             login = request.form.get("login")
             if login == OWNER:
                 abort(403)
+            db.execute("BEGIN IMMEDIATE")
+            if action == "allow" and db.execute("SELECT count(*) FROM users WHERE enabled").fetchone()[0] >= CAPACITY:
+                return redirect("/team/account?full=1", 303)
             db.execute("UPDATE users SET enabled=? WHERE login=?", (action == "allow", login))
             db.execute("DELETE FROM sessions WHERE login=?", (login,))
         else:

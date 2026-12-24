@@ -194,7 +194,7 @@ $transition: 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 	.deskReplyMeta strong { color: var(--color-text-primary); font-weight: 500; }
 	.deskReplyContent { @include text(common); }
 	.deskReplyContent, .deskReplyContent .deskText { overflow-wrap: anywhere; }
-	.deskInternalLabel { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; color: var(--color-orange); font-weight: 500; }
+	.deskInternalLabel { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; color: var(--color-text-primary); font-weight: 500; }
 	.deskInternalLabel .icon { color: inherit; }
 	.deskAvatar {
 		width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 50%;

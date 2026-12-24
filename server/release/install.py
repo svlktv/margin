@@ -72,10 +72,41 @@ def stop():
     run(*NETWORK, "stop", cwd=SYNC)
 
 
+def inventory():
+    for relative in (".env", "config/key", "config/owner", "sync/.env", "sync/etc/client.yml", "sync/storage"):
+        if not (ROOT / relative).exists():
+            raise ValueError(f"В каталоге установки отсутствует {relative}")
+    volumes = set(subprocess.check_output(["docker", "volume", "ls", "-q"], text=True).splitlines())
+    prefix = TEAM[-1] + "_"
+    accounts = prefix + "accounts"
+    required = {accounts, prefix + "desk-data", prefix + "tls"}
+    if not required.issubset(volumes):
+        raise ValueError("Отсутствуют тома команды: " + ", ".join(sorted(required - volumes)))
+    # Only read storage identifiers. Login names, vault keys and session data stay in SQLite.
+    query = (
+        "import sqlite3; db = sqlite3.connect('file:/data/team.db?mode=ro', uri=True); "
+        "print(*[row[0] for row in db.execute('SELECT slot FROM users')], sep=chr(10))"
+    )
+    slots = subprocess.check_output([
+        "docker", "run", "--rm", "--network", "none", "--read-only",
+        "--mount", f"type=volume,source={accounts},target=/data,readonly",
+        "margin-team-portal:0.2", "python", "-c", query,
+    ], text=True).splitlines()
+    if not slots or any(not re.fullmatch("[a-f0-9]{32}", slot) for slot in slots):
+        raise ValueError("Не удалось проверить хранилища аккаунтов")
+    required.update("margin-vault-" + slot for slot in slots)
+    if not required.issubset(volumes):
+        raise ValueError("Отсутствуют хранилища аккаунтов: " + ", ".join(sorted(required - volumes)))
+    print(f"Каталог установки целиком: {ROOT}")
+    print(f"Проверено хранилищ аккаунтов: {len(slots)}")
+    print("Тома Docker для копирования:")
+    print(*sorted(required), sep="\n")
+
+
 def main():
     command = sys.argv[1:] or ["install"]
-    if command not in (["install"], ["stop"], ["start"]):
-        raise ValueError("Используйте install, stop или start")
+    if command not in (["install"], ["stop"], ["start"], ["inventory"]):
+        raise ValueError("Используйте install, stop, start или inventory")
     if not (ROOT / "images.tar").exists() or not (ROOT / "dist-web/index.html").exists():
         raise ValueError("Распакуйте серверный архив целиком")
     if any(c in str(ROOT) for c in ",:'\n$"):
@@ -88,6 +119,9 @@ def main():
         if command != ["install"]:
             raise ValueError("Сначала запустите установку")
         initialize()
+    if command == ["inventory"]:
+        inventory()
+        return
     if command == ["stop"]:
         stop()
         return

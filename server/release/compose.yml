@@ -24,6 +24,7 @@ services:
     security_opt: [no-new-privileges:true]
     tmpfs: [/tmp]
     environment:
+      MARGIN_TEAM_CAPACITY: ${MARGIN_TEAM_CAPACITY:-256}
       MARGIN_WEB_ORIGIN: ${MARGIN_WEB_ORIGIN}
       MARGIN_DESK_TEAM_ADMIN: ${MARGIN_DESK_TEAM_ADMIN}
     volumes:

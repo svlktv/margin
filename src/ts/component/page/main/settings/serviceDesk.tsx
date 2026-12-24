@@ -1,4 +1,4 @@
-import { teamServer } from 'Lib/web/hosted';
+import { teamServer, useDeskAccess } from 'Lib/web/hosted';
 import React, { useEffect, useState } from 'react';
 import { Title } from 'Component';
 import { hostedWeb } from 'Lib/web/hosted';
@@ -212,9 +212,11 @@ const DeskUsers = ({ accountId, currentUser }: { accountId: string; currentUser:
 
 const DeskSettings = () => {
 	const accountId = S.Auth.account?.id || '';
-	const session = useDeskSession(accountId);
+	const allowed = useDeskAccess();
+	const session = useDeskSession(allowed ? accountId : '');
 	const [ alerts, setAlerts ] = useState(() => alertsEnabled(accountId));
 	const [ blocked, setBlocked ] = useState(false);
+	if (!allowed) return <div className="marginDeskSettings">{translate('marginDeskTeamDenied')}</div>;
 	return (
 		<div className="marginDeskSettings">
 			<Title text={translate('marginDeskTitle')} />

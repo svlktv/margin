@@ -550,7 +550,7 @@ const HistoryRight = forwardRef<Ref, Props>((props, ref) => {
 						<option value="off">{translate('marginCompareOff')}</option>
 						{older.map((item, index) =>
 							<option key={item.id} value={item.id}>
-								{U.Date.date('d.m.Y', item.time)} · {U.Date.timeWithFormat(S.Common.interfaceLang === 'ru-RU' ? I.TimeFormat.H24 : timeFormat, item.time, true)} · #{versions.length - selected - index - 1}
+								{S.Common.interfaceLang === 'ru-RU' ? U.Date.date('d.m.Y', item.time) : U.Date.dateWithFormat(S.Common.dateFormat, item.time)} · {U.Date.timeWithFormat(S.Common.interfaceLang === 'ru-RU' ? I.TimeFormat.H24 : timeFormat, item.time, true)} · #{versions.length - selected - index - 1}
 							</option>
 						)}
 					</select>

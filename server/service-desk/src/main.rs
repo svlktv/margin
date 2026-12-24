@@ -189,6 +189,10 @@ async fn tickets(
                 text.is_empty()
                     || ticket.title.to_lowercase().contains(&text)
                     || ticket.description.to_lowercase().contains(&text)
+                    || ticket.replies.iter().any(|reply| {
+                        (!reply.internal || user.role.staff())
+                            && reply.body.to_lowercase().contains(&text)
+                    })
                     || format!("sd-{}", ticket.id).contains(&text)
                     || (user.role.staff() && ticket.author.name.to_lowercase().contains(&text))
             })
@@ -208,9 +212,11 @@ async fn tickets(
     .await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct NewTicket {
+    #[serde(rename = "requestId")]
+    request_id: Option<String>,
     #[serde(rename = "queueId")]
     queue_id: Option<String>,
     title: String,
@@ -223,16 +229,59 @@ struct NewTicket {
     priority: Priority,
 }
 
+// Keep receipts in the same transaction as the ticket and its notifications.
+// A retry returns today's authorized view, never a cached response with stale permissions.
+struct Submission {
+    id: Uuid,
+    fingerprint: String,
+}
+
+impl Submission {
+    fn parse(id: Option<&str>, payload: &impl serde::Serialize) -> Result<Option<Self>, Fault> {
+        let Some(id) = id else { return Ok(None) };
+        let id = Uuid::parse_str(id).map_err(|_| Fault::invalid())?;
+        let bytes = serde_json::to_vec(payload).map_err(Fault::database)?;
+        Ok(Some(Self {
+            id,
+            fingerprint: format!("{:x}", Sha256::digest(bytes)),
+        }))
+    }
+
+    fn record(
+        self,
+        data: &mut Data,
+        user: &User,
+        target: Option<u64>,
+        id: u64,
+    ) -> Result<Option<u64>, Fault> {
+        let key = format!("{}:{}:{}", user.id, target.unwrap_or_default(), self.id);
+        if let Some((prior, fingerprint)) = data.submissions.get(&key) {
+            if self.fingerprint != *fingerprint {
+                return Err(Fault::conflict());
+            }
+            return Ok(Some(*prior));
+        }
+        data.submissions.insert(key, (id, self.fingerprint));
+        Ok(None)
+    }
+}
+
 async fn create_ticket(
     State(store): State<App>,
     headers: HeaderMap,
     Json(input): Json<NewTicket>,
 ) -> Result<Response, Fault> {
+    let submission = Submission::parse(input.request_id.as_deref(), &input)?;
     let title = cleaned(input.title, 160)?;
     validate_content(&input.documents, &input.parts, &input.description)?;
     let description = cleaned(input.description, 6_000)?;
     run(store, headers, true, move |data, user| {
         let id = data.tickets.last_key_value().map_or(1, |(id, _)| id + 1);
+        if let Some(submission) = submission {
+            if let Some(prior) = submission.record(data, &user, None, id)? {
+                return Ok(ok(visible_ticket(data, prior, &user)?.view(&user))?.into_response());
+            }
+        }
         let created_at = now();
         let assignee = match &input.queue_id {
             None => None,
@@ -397,9 +446,11 @@ async fn patch_ticket(
     .await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct NewReply {
+    #[serde(rename = "requestId")]
+    request_id: Option<String>,
     status: Option<Status>,
     revision: Option<u64>,
     body: String,
@@ -477,6 +528,7 @@ async fn reply(
     Path(id): Path<u64>,
     Json(input): Json<NewReply>,
 ) -> JsonResult {
+    let submission = Submission::parse(input.request_id.as_deref(), &input)?;
     validate_content(&input.documents, &input.parts, &input.body)?;
     let body = if input.documents.is_empty() || !input.body.trim().is_empty() {
         cleaned(input.body, 6_000)?
@@ -484,10 +536,15 @@ async fn reply(
         String::new()
     };
     run(store, headers, true, move |data, user| {
-        let ticket = visible_ticket(data, id, &user)?;
         if input.internal && !user.role.staff() {
             return Err(Fault::forbidden());
         }
+        if let Some(submission) = submission {
+            if submission.record(data, &user, Some(id), id)?.is_some() {
+                return ok(visible_ticket(data, id, &user)?.view(&user));
+            }
+        }
+        let ticket = visible_ticket(data, id, &user)?;
         if ticket.status == Status::Closed {
             return Err(Fault::conflict());
         }

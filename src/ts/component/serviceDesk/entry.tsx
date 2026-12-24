@@ -1,3 +1,4 @@
+import { useDeskAccess } from 'Lib/web/hosted';
 import { useCommonSpace } from 'Lib/commonSpace';
 import React from 'react';
 import { useLocation } from 'react-router-dom';
@@ -7,10 +8,11 @@ import { useDeskUnread } from 'Lib/serviceDesk';
 const DeskEntry = ({ compact }: { compact: boolean }) => {
 	const accountId = S.Auth.account?.id || '';
 	useCommonSpace(accountId);
-	const unread = useDeskUnread(accountId);
+	const allowed = useDeskAccess();
+	const unread = useDeskUnread(allowed ? accountId : '');
 	const { pathname } = useLocation();
 	const active = pathname.split('/')[2] === 'service-desk';
-	if (!accountId) return null;
+	if (!accountId || !allowed) return null;
 	return (
 		<button className="marginDeskEntry" type="button" aria-label={translate('marginDeskTitle')} aria-current={active ? 'page' : undefined}
 			title={translate('marginDeskTitle')} onClick={() => U.Router.go('/main/service-desk', {})}>

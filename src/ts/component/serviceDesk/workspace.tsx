@@ -151,6 +151,29 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 	const [ cursor, setCursor ] = useState<number>(null);
 	const [ ticket, setTicket ] = useState<DeskTicket>(null);
 	const [ team, setTeam ] = useState<DeskPerson[]>([]);
+	// Keep the same request id after an ambiguous network failure, including a tab reload.
+	const attempts = useRef(new Map<string, { payload: string; requestId: string }>());
+	const submit = async (path: string, key: string, body: object) => {
+		const storageKey = 'desk-pending:' + key;
+		const payload = JSON.stringify(body);
+		let attempt = attempts.current.get(key);
+		try {
+			attempt ||= JSON.parse(sessionStorage.getItem(storageKey) || 'null');
+		} catch { /* Storage is optional. */ }
+		if (attempt?.payload !== payload) {
+			attempt = { payload, requestId: crypto.randomUUID() };
+			attempts.current.set(key, attempt);
+			try {
+				sessionStorage.setItem(storageKey, JSON.stringify(attempt));
+			} catch { /* Keep the in-memory receipt. */ }
+		};
+		const result = await callDesk<DeskTicket>(accountId, { path, method: 'POST', body: { ...body, requestId: attempt.requestId } });
+		attempts.current.delete(key);
+		try {
+			sessionStorage.removeItem(storageKey);
+		} catch { /* Storage is optional. */ }
+		return result;
+	};
 	const ticketKey = JSON.stringify([ 'desk-ticket-v1', accountId, user.id ]);
 	const readTicket = () => {
 		if (hostedWeb) {
@@ -242,6 +265,8 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 	const [ properties, setProperties ] = useState(true);
 	const [ showActivity, setShowActivity ] = useState(false);
 	const readerRef = useRef<HTMLDivElement>(null);
+	const threadEnd = useRef<HTMLDivElement>(null);
+	const [ staleDirectory, setStaleDirectory ] = useState(false);
 	const scopeRef = useRef(0);
 	const detailVersion = useRef(0);
 	const currentId = useRef(id);
@@ -324,10 +349,14 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 
 	useEffect(() => {
 		const controller = new AbortController();
+		setStaleDirectory(false);
+		const failed = () => {
+			if (!controller.signal.aborted) setStaleDirectory(true);
+		};
 		void callDesk<DeskQueue[]>(accountId, { path: '/queues' }, controller.signal)
-			.then(reply => setQueues(reply.data || [])).catch(() => {});
+			.then(reply => setQueues(reply.data || [])).catch(failed);
 		void callDesk<DeskPerson[]>(accountId, { path: '/staff' }, controller.signal)
-			.then(reply => setTeam(reply.data || [])).catch(() => {});
+			.then(reply => setTeam(reply.data || [])).catch(failed);
 		return () => controller.abort();
 	}, [ view, refresh, listRevision ]);
 
@@ -370,16 +399,27 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 	useEffect(() => {
 		const last = ticket?.lastUnreadNotice;
 		if (!last || creating || (ticket.id !== id)) return;
+		const end = threadEnd.current;
+		if (!end || !readerRef.current) return;
+		let visible = false;
+		const observer = new IntersectionObserver(([ entry ]) => {
+			visible = entry.isIntersecting;
+			acknowledge();
+		}, { root: readerRef.current });
 		const acknowledge = () => {
-			if (document.hidden) return;
+			if (document.hidden || !visible) return;
+			observer.disconnect();
 			document.removeEventListener('visibilitychange', acknowledge);
 			void callDesk(accountId, { path: '/notifications/' + last + '?through=true', method: 'PATCH' })
 				.then(() => setListRevision(count => count + 1))
 				.catch(error => setListError(error.message));
 		};
 		document.addEventListener('visibilitychange', acknowledge);
-		acknowledge();
-		return () => document.removeEventListener('visibilitychange', acknowledge);
+		observer.observe(end);
+		return () => {
+			observer.disconnect();
+			document.removeEventListener('visibilitychange', acknowledge);
+		};
 	}, [ accountId, ticket?.lastUnreadNotice, creating, id ]);
 
 	useEffect(() => {
@@ -472,7 +512,7 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 		setDetailError('');
 		setNewDirection(drafts.ticket.queueId);
 		setNewPriority(drafts.ticket.priority);
-		setCreating(true);
+		U.Router.go('/main/service-desk/new', {});
 		readerRef.current?.scrollTo(0, 0);
 	};
 	const queue = useQueueLayout(accountId);
@@ -556,6 +596,10 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 							options={[ { id: '', name: translate('marginDeskAnyStatus') }, ...statuses.map(value => ({ id: value, name: statusName(value) })) ]} />
 					</div> : null}
 					<div className="deskList">
+						{staleDirectory ? <div className="deskNotice deskError" role="alert">
+							{translate('marginDeskStaleDirectory')}
+							<button type="button" className="button blank size28" onClick={() => setRefresh(count => count + 1)}>{translate('marginDeskRefresh')}</button>
+						</div> : null}
 						{listError ? <div className="deskEmpty" role="alert">{listError}<button type="button" className="button blank size28" onClick={() => void loadList()}>{translate('marginDeskRefresh')}</button></div> : null}
 						{listLoading ? <Loader /> : null}
 						{!listLoading && !listError && !(isInbox ? notices.length : rows.length) ?
@@ -658,8 +702,9 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 							return;
 						};
 						void mutate(async () => {
-							const { data } = await callDesk<DeskTicket>(accountId, { path: '/tickets', method: 'POST',
-								body: { title, description, ...content, priority, queueId: newDirection || undefined } });
+							const { data } = await submit('/tickets', ticketKey, {
+								title, description, ...content, priority, queueId: newDirection || undefined,
+							});
 							saveTicket();
 							selectView('all');
 							setDirection('');
@@ -776,6 +821,7 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 								</div>;
 							})}
 						</section>
+						<div ref={threadEnd} aria-hidden="true" />
 					</article> : null}
 				</div>
 				{error || (canReply && !creating) ? <div className="deskReaderFooter">
@@ -794,8 +840,9 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 						const error = contentError(draft.body, content.documents);
 						if (error) return setDetailError(error);
 						void mutate(async () => {
-							const { data } = await callDesk<DeskTicket>(accountId, { path: '/tickets/' + target + '/replies', method: 'POST',
-								body: { ...transition, body: draft.body, ...content, internal } });
+							const { data } = await submit('/tickets/' + target + '/replies', draftKey(target) + mode, {
+								...transition, body: draft.body, ...content, internal,
+							});
 							const remaining = { ...drafts.replies.get(target) };
 							delete remaining[mode];
 							saveReplies(target, remaining);
