@@ -155,7 +155,8 @@ $transition: 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 	.deskNewTicket {
 		input, textarea { display: block; width: 100%; padding: 0; border: 0; border-radius: 0; background: none; color: var(--color-text-primary); }
 		input { height: auto; }
-		textarea { field-sizing: content; min-height: 144px; resize: none; }
+		textarea { field-sizing: content; resize: none; }
+		.deskBlocks .block:only-child .editable { min-height: 144px; }
 		input::placeholder, textarea::placeholder { color: var(--color-text-tertiary); }
 		input:focus-visible, textarea:focus-visible { outline: 0; }
 		.deskProperty { margin-left: 0; }
@@ -185,12 +186,16 @@ $transition: 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 	.deskComposer { flex: none; width: calc(100% - 64px); max-width: 704px; margin: 0 auto; padding: 8px 0 16px; }
 	.deskComposerInner { min-width: 0; margin: 0; padding: 10px 12px 8px; border: 0; border-radius: 16px; background: var(--color-shape-highlight-light); transition: box-shadow $transition; }
 	.deskComposerInner:focus-within { box-shadow: inset 0 0 0 1px var(--color-shape-primary); }
-	.deskComposer textarea {
-		@include text(common); display: block; field-sizing: content; width: 100%; min-height: 44px; max-height: min(200px, 30vh); padding: 0; border: 0; border-radius: 0;
-		background: none; color: var(--color-text-primary); resize: none;
+	.deskComposer .deskBlocks { @include text(common); min-height: 44px; max-height: min(200px, 30vh); overflow-y: auto; }
+	.deskBlocks { min-width: 0; overflow-wrap: anywhere; }
+	.deskBlocks {
+		.editable { white-space: pre-wrap; }
+		.wrapMenu, markupmention name, markupmention .space { display: none; }
+		markupmention smile { display: inline; }
+		.deskDocumentLink { max-width: 100%; vertical-align: middle; }
+		.deskDocumentLink::after { content: attr(data-title); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 	}
-	.deskComposer textarea::placeholder { color: var(--color-text-secondary); }
-	.deskComposer textarea:focus-visible, .deskSearch input:focus-visible { outline: 0; }
+	.deskSearch input:focus-visible { outline: 0; }
 	.deskComposerRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0 0 -4px; }
 	.deskComposerRow label { @include text(small); display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-secondary); }
 	.deskComposerRow input[type="checkbox"] { width: 14px; height: 14px; margin: 0; accent-color: var(--color-control-accent); }
@@ -205,7 +210,7 @@ $transition: 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 		@include text(common); display: inline-flex; align-items: center; gap: 6px; min-width: 0; min-height: 28px; padding: 2px 8px; border: 0; border-radius: 6px;
 		background: var(--color-shape-highlight-medium); color: var(--color-text-primary); text-align: left; overflow-wrap: anywhere;
 		&:hover:not(:disabled) { background: var(--color-shape-highlight-dark); }
-		> .icon { width: 16px; height: 16px; color: inherit; }
+		> .icon { flex: none; width: 16px; height: 16px; color: inherit; }
 		> .icon > svg { width: 16px !important; height: 16px !important; }
 	}
 

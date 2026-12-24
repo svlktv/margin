@@ -467,7 +467,7 @@ async fn margin_accounts_and_participants() {
         "member2",
         "POST",
         "/tickets",
-        json!({"title":"Printer","description":"Help"}),
+        json!({"title":"Printer","description":"Help","documents":[{"spaceId":"private","id":"task"}]}),
         201,
     )
     .await;
@@ -499,7 +499,7 @@ async fn margin_accounts_and_participants() {
         200,
     )
     .await;
-    for (space, status) in [("personal", 422), ("shared", 200)] {
+    for (space, status) in [("bad space", 422), ("personal", 200), ("shared", 200)] {
         member(
             &app,
             "member1",
@@ -521,7 +521,15 @@ async fn margin_accounts_and_participants() {
     )
     .await;
     let ticket = member(&app, "member125", "GET", "/tickets/1", Value::Null, 200).await;
-    assert_eq!(ticket["replies"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        ticket["documents"],
+        json!([{"spaceId":"private","id":"task"}])
+    );
+    assert_eq!(ticket["replies"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        ticket["replies"][0]["documents"],
+        json!([{"spaceId":"personal","id":"page"}])
+    );
     assert_eq!(ticket["allowedStatuses"], json!([]));
     member(
         &app,
@@ -634,4 +642,23 @@ async fn common_space_is_shared_before_desk_onboarding_and_survives_restart() {
     )
     .await;
     assert_eq!(user["librarySpaceId"], "team");
+}
+
+#[test]
+fn inline_document_ranges_use_utf16_and_valid_targets() {
+    let documents = [super::Document {
+        id: "page".into(),
+        space_id: "space".into(),
+    }];
+    let text = "📝\u{fffc}";
+    let mut parts: Vec<super::model::ContentPart> = serde_json::from_value(json!([{
+        "type": "text", "style": 0, "text": text,
+        "marks": [{"type": 8, "param": "0", "range": {"from": 2, "to": 3}}]
+    }]))
+    .unwrap();
+    assert!(super::validate_content(&documents, &parts, text).is_ok());
+    assert!(super::validate_content(&[], &parts, text).is_err());
+    assert!(super::validate_content(&documents, &parts, "other").is_err());
+    parts[0].marks[0].range.to = 4;
+    assert!(super::validate_content(&documents, &parts, text).is_err());
 }

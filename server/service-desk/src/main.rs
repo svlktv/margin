@@ -201,6 +201,10 @@ struct NewTicket {
     title: String,
     description: String,
     #[serde(default)]
+    documents: Vec<Document>,
+    #[serde(default)]
+    parts: Vec<model::ContentPart>,
+    #[serde(default)]
     priority: Priority,
 }
 
@@ -210,6 +214,7 @@ async fn create_ticket(
     Json(input): Json<NewTicket>,
 ) -> Result<Response, Fault> {
     let title = cleaned(input.title, 160)?;
+    validate_content(&input.documents, &input.parts, &input.description)?;
     let description = cleaned(input.description, 6_000)?;
     run(store, headers, true, move |data, user| {
         let id = data.tickets.last_key_value().map_or(1, |(id, _)| id + 1);
@@ -219,6 +224,8 @@ async fn create_ticket(
             revision: 1,
             title,
             description,
+            documents: input.documents,
+            parts: input.parts,
             priority: input.priority,
             status: Status::WaitingSupport,
             author: user.clone(),
@@ -364,6 +371,8 @@ struct NewReply {
     internal: bool,
     #[serde(default)]
     documents: Vec<Document>,
+    #[serde(default)]
+    parts: Vec<model::ContentPart>,
 }
 
 fn document_key(value: &str) -> bool {
@@ -373,33 +382,72 @@ fn document_key(value: &str) -> bool {
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, b'.' | b'-' | b'_'))
 }
 
+fn validate_content(
+    documents: &[Document],
+    parts: &[model::ContentPart],
+    text: &str,
+) -> Result<(), Fault> {
+    if documents.len() > 10
+        || documents
+            .iter()
+            .any(|doc| !document_key(&doc.id) || !document_key(&doc.space_id))
+    {
+        return Err(Fault::invalid());
+    }
+    if parts.is_empty() {
+        return Ok(());
+    }
+    if text.chars().count() > 6_000
+        || parts
+            .iter()
+            .map(|part| part.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+            != text
+    {
+        return Err(Fault::invalid());
+    }
+    for part in parts {
+        if part.r#type != "text" || !matches!(part.style, 0..=3 | 5 | 6 | 8..=11 | 14..=16) {
+            return Err(Fault::invalid());
+        }
+        // Editor offsets count UTF-16 units. Mention marks reference the document
+        // array by index so neither the title nor a cached preview is transmitted.
+        let units: Vec<_> = part.text.encode_utf16().collect();
+        let len = units.len();
+        for mark in &part.marks {
+            if mark.range.from >= mark.range.to || mark.range.to > len || mark.r#type > 9 {
+                return Err(Fault::invalid());
+            }
+            if mark.r#type == 8
+                && (mark.range.to - mark.range.from != 1
+                    || units[mark.range.from] != 0xfffc
+                    || mark
+                        .param
+                        .parse::<usize>()
+                        .ok()
+                        .is_none_or(|i| i >= documents.len()))
+            {
+                return Err(Fault::invalid());
+            }
+        }
+    }
+    Ok(())
+}
+
 async fn reply(
     State(store): State<App>,
     headers: HeaderMap,
     Path(id): Path<u64>,
     Json(input): Json<NewReply>,
 ) -> JsonResult {
-    if input.documents.len() > 10
-        || input
-            .documents
-            .iter()
-            .any(|doc| !document_key(&doc.id) || !document_key(&doc.space_id))
-    {
-        return Err(Fault::invalid());
-    }
+    validate_content(&input.documents, &input.parts, &input.body)?;
     let body = if input.documents.is_empty() || !input.body.trim().is_empty() {
         cleaned(input.body, 6_000)?
     } else {
         String::new()
     };
     run(store, headers, true, move |data, user| {
-        if data
-            .library_space_id
-            .as_ref()
-            .is_some_and(|space| input.documents.iter().any(|doc| &doc.space_id != space))
-        {
-            return Err(Fault::invalid());
-        }
         let ticket = visible_ticket(data, id, &user)?;
         if input.internal && !user.role.staff() {
             return Err(Fault::forbidden());
@@ -449,6 +497,7 @@ async fn reply(
             body,
             internal: input.internal,
             documents: input.documents,
+            parts: input.parts,
             created_at: time,
         });
         ticket.revision += 1;

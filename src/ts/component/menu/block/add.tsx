@@ -77,6 +77,7 @@ const MenuBlockAdd = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	};
 
 	const loadObjects = () => {
+		if (data.sections) return;
 		const filter = S.Common.filterText;
 
 		if (!filter) {
@@ -132,6 +133,9 @@ const MenuBlockAdd = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	};
 	
 	const getSections = () => {
+		if (data.sections) {
+			return U.Menu.sectionsMap(filter.text ? U.Menu.sectionsFilter(data.sections, filter.text) : data.sections);
+		};
 		if (!block) {
 			return [];
 		};
@@ -237,6 +241,7 @@ const MenuBlockAdd = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	};
 	
 	const onOver = (e: any, item: any) => {
+		if (data.sections) return;
 		if (!item.arrow) {
 			S.Menu.closeAll(J.Menu.add);
 			return;
@@ -316,6 +321,12 @@ const MenuBlockAdd = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	};
 	
 	const onClick = (e: any, item: any) => {
+		if (data.sections) {
+			e.stopPropagation();
+			close();
+			onSelect(e, item);
+			return;
+		};
 		e.stopPropagation();
 
 		if (item.arrow && !item.skipOver) {

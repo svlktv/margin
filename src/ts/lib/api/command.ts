@@ -1874,6 +1874,10 @@ const blockReportSpaceSharing = (spaceId: string, callBack?: (message: any) => v
 };
 
 export const SpaceInviteGenerate = (spaceId: string, inviteType?: I.InviteType, permissions?: I.ParticipantPermissions, shareWithinSpace?: boolean, callBack?: (message: any) => void) => {
+	if (isCommonSpace(spaceId) && ((inviteType !== I.InviteType.WithoutApprove) || (permissions !== I.ParticipantPermissions.Reader))) {
+		callBack?.({ error: { code: 1, description: translate('marginCommonSpaceHint') } });
+		return;
+	};
 	if (blockReportSpaceSharing(spaceId, callBack)) {
 		return;
 	};

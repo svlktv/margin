@@ -77,7 +77,7 @@ export default {
 	},
 
 	default: {
-		interfaceLang:	 'en-US',
+		interfaceLang:	 'ru-RU',
 		spellingLang:	 'en',
 		codeLang:		 'plain',
 		typeKey:		 'ot-page',

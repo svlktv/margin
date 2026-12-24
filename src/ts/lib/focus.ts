@@ -53,7 +53,7 @@ class Focus {
 
 		// The virtual placeholder has no middleware-side block — focusing it must
 		// not produce any middleware calls
-		if (notifyMiddleware && !virtualBlock.isVirtualId(id)) {
+		if (notifyMiddleware && !virtualBlock.isVirtualId(id) && !id.startsWith('desk-')) {
 			C.BlockSetCarriage(keyboard.getRootId(), id, range);
 		};
 		return this;

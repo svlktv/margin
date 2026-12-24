@@ -81,11 +81,38 @@ pub struct Document {
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ContentPart {
+    pub style: u8,
+    pub r#type: String,
+    pub text: String,
+    pub marks: Vec<Mark>,
+    pub checked: Option<bool>,
+    pub lang: Option<String>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+pub struct Mark {
+    pub r#type: u8,
+    pub range: MarkRange,
+    #[serde(default)]
+    pub param: String,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+pub struct MarkRange {
+    pub from: usize,
+    pub to: usize,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Reply {
     pub author: User,
     pub body: String,
     pub internal: bool,
     pub documents: Vec<Document>,
+    #[serde(default)]
+    pub parts: Vec<ContentPart>,
     pub created_at: u64,
 }
 
@@ -106,6 +133,10 @@ pub struct Ticket {
     pub revision: u64,
     pub title: String,
     pub description: String,
+    #[serde(default)]
+    pub documents: Vec<Document>,
+    #[serde(default)]
+    pub parts: Vec<ContentPart>,
     pub status: Status,
     pub priority: Priority,
     pub author: User,
@@ -144,7 +175,7 @@ impl Ticket {
             .collect::<Vec<_>>();
         serde_json::json!({
             "id": self.id, "revision": user.role.staff().then_some(self.revision), "title": self.title,
-            "participants": self.participants, "description": self.description, "status": self.status, "priority": self.priority,
+            "participants": self.participants, "description": self.description, "documents": self.documents, "parts": self.parts, "status": self.status, "priority": self.priority,
             "author": self.author, "assignee": self.assignee, "createdAt": self.created_at,
             "updatedAt": self.visible_updated_at(user), "replies": visible, "events": self.events,
             "allowedStatuses": self.allowed_statuses(user)

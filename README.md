@@ -43,3 +43,5 @@ Margin — независимая модификация для личного �
 Оригинальный код и материалы Anytype сохраняют [ASAL 1.0](LICENSE.md). [MIT](LICENSE.margin) распространяется только на собственные изменения и документацию Margin. Для использования сборки целиком действуют в том числе условия ASAL.
 
 </details>
+
+Русский перевод интерфейса взят из [anyproto/l10n-anytype-ts](https://github.com/anyproto/l10n-anytype-ts/blob/edc101b835ddffc5ce99cf3f1d503a789ccbe366/locales/ru-RU.json). Формулировки Margin задаются отдельно.
