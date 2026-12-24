@@ -59,7 +59,7 @@ jobs:
             if (!$client.HasExited) { Stop-Process -Id $client.Id -Force }
           }
           Push-Location source
-          python .github/workflows/test_margin_windows.py "$dir\Margin.exe"
+          python -u .github/workflows/test_margin_windows.py "$dir\Margin.exe"
           if ($LASTEXITCODE) { throw 'Margin HTTPS login failed' }
           Pop-Location
           Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait

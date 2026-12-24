@@ -80,7 +80,7 @@ def test_login(executable):
         thumbprint = certificate(root)
         password = secrets.token_urlsafe(24)
         server = serve(root, password)
-        subprocess.run(["certutil", "-user", "-addstore", "Root", str(root / "cert.pem")], check=True)
+        subprocess.run(["certutil", "-f", "-addstore", "Root", str(root / "cert.pem")], check=True)
         try:
             env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=19989",
                        WEBVIEW2_USER_DATA_FOLDER=str(root / "profile"))
@@ -112,7 +112,7 @@ def test_login(executable):
                 process.wait(15)
         finally:
             server.shutdown()
-            subprocess.run(["certutil", "-user", "-delstore", "Root", thumbprint], check=True)
+            subprocess.run(["certutil", "-f", "-delstore", "Root", thumbprint], check=True)
 
 
 if __name__ == "__main__":
