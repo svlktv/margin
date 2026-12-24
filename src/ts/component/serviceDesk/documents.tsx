@@ -63,7 +63,7 @@ export const DeskDocumentLink = observer(({ document, inline }: LinkProps) => {
 		else U.Object.openRoute({ ...object, spaceId: document.spaceId });
 	};
 	if (inline) {
-		const title = available ? U.Object.name(object) : translate('marginDeskDocumentUnavailable');
+		const title = available ? U.Object.name(object) : translate(loading ? 'marginDeskLoadingDocument' : 'marginDeskDocumentUnavailable');
 		return (
 			<button className="deskDocumentLink" type="button" aria-label={title} data-title={title} contentEditable={false}
 				onMouseDown={event => event.preventDefault()} onClick={open} disabled={!available}>

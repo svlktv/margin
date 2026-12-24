@@ -1,3 +1,4 @@
+import { hostedWeb } from 'Lib/web/hosted';
 import React, { forwardRef } from 'react';
 import { Title, Label, Select, Switch, Icon } from 'Component';
 import * as I from 'Interface';
@@ -62,7 +63,7 @@ const PageMainSettingsPersonal = forwardRef<I.PageRef, I.PageSettingsComponent>(
 		{ id: 'system', class: 'system', name: translate('pageSettingsColorModeButtonSystem') },
 	];
 
-	const canHideMenu = U.Common.isPlatformWindows() || U.Common.isPlatformLinux();
+	const canHideMenu = !hostedWeb && (U.Common.isPlatformWindows() || U.Common.isPlatformLinux());
 	const linkStyles: I.Option[] = [
 		{ id: I.LinkDefaultStyle.Text, name: translate('popupSettingsPersonalLinkStyleText') },
 		{ id: I.LinkDefaultStyle.Card, name: translate('popupSettingsPersonalLinkStyleCard') },
@@ -132,7 +133,7 @@ const PageMainSettingsPersonal = forwardRef<I.PageRef, I.PageSettingsComponent>(
 					/>
 				</div>
 
-				<div className="item">
+				{!hostedWeb ? <div className="item">
 					<Label text={translate('electronMenuShowTray')} />
 					<Switch
 						className="big"
@@ -142,13 +143,13 @@ const PageMainSettingsPersonal = forwardRef<I.PageRef, I.PageSettingsComponent>(
 							analytics.event('ShowInSystemTray', { type: v });
 						}}
 					/>
-				</div>
+				</div> : null}
 			</div>
 
 			<Label className="section" text={translate('popupSettingsPersonalSectionInterface')} />
 
 			<div className="actionItems">
-				<div className="item">
+				{!hostedWeb ? <div className="item">
 					<Label text={translate('popupSettingsPersonalAlwaysShowTabbar')} />
 					<Switch
 						className="big"
@@ -158,7 +159,7 @@ const PageMainSettingsPersonal = forwardRef<I.PageRef, I.PageSettingsComponent>(
 							analytics.event(v ? 'ShowTabBar' : 'HideTabBar');
 						}}
 					/>
-				</div>
+				</div> : null}
 
 				{canHideMenu ? (
 					<div className="item">
@@ -296,14 +297,14 @@ const PageMainSettingsPersonal = forwardRef<I.PageRef, I.PageSettingsComponent>(
 			<Label className="section" text={translate('popupSettingsPersonalSectionAdvanced')} />
 
 			<div className="actionItems">
-				<div className="item">
+				{!hostedWeb ? <div className="item">
 					<Label text={translate('popupSettingsPersonalHardwareAcceleration')} />
 					<Switch
 						className="big"
 						value={hardwareAcceleration !== false}
 						onChange={(e: any, v: boolean) => onHardwareAccelerationChange(v)}
 					/>
-				</div>
+				</div> : null}
 
 				<div className="item">
 					<div className="flex">

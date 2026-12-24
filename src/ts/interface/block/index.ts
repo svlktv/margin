@@ -67,6 +67,7 @@ export enum BlockVAlign {
 
 export interface BlockComponent {
 	localEditor?: {
+		toolbarTop?: () => number;
 		placeholder: string;
 		save: (id: string, content: Partial<I.ContentText>, fields?: any) => void;
 		renderMention: (target: string) => React.ReactNode;

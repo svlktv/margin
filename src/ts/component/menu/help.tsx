@@ -1,3 +1,4 @@
+import { hostedWeb } from 'Lib/web/hosted';
 import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { MenuItemVertical, Button, ShareTooltip } from 'Component';
 import * as I from 'Interface';
@@ -8,7 +9,7 @@ const MenuHelp = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 
 	const { id, param, setActive, close, getId, onKeyDown, getSize } = props;
 	const n = useRef(-1);
-	const showIncentive = U.Data.isFreeMember();
+	const showIncentive = !hostedWeb && U.Data.isFreeMember();
 
 	const keydownHandler = useRef(null);
 
@@ -33,6 +34,13 @@ const MenuHelp = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 	});
 
 	const getItems = () => {
+		if (hostedWeb) {
+			return [
+				{ id: 'help', name: translate('marginDeskGuide'), iconParam: { name: 'menu/help/tutorial' } },
+				{ id: 'contact', name: translate('marginDeskNew'), iconParam: { name: 'type/ticket' } },
+				{ id: 'shortcut', iconParam: { name: 'menu/help/keyboard' }, caption: keyboard.getCaption('shortcut') },
+			].map(optionMapper);
+		};
 		return [
 			{ id: 'shortcut', iconParam: { name: 'menu/help/keyboard' }, caption: keyboard.getCaption('shortcut') },
 			{ isDiv: true },
@@ -120,6 +128,11 @@ const MenuHelp = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 
 			case 'shortcut': {
 				keyboard.onShortcut();
+				break;
+			};
+
+			case 'help': {
+				U.Router.go('/main/service-desk/help', {});
 				break;
 			};
 

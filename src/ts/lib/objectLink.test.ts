@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getObjectLink, hostedDocumentLink } from './objectLink';
+import { getObjectLink, hostedDocumentLink, hostedInviteRoute } from './objectLink';
 
 describe('getObjectLink', () => {
 
@@ -49,4 +49,20 @@ describe('hostedDocumentLink', () => {
 		expect(hostedDocumentLink('https://external.example' + path, origin)).toBe('');
 		expect(hostedDocumentLink(origin + '/main/service-desk/1', origin)).toBe('');
 	});
+});
+
+it('preserves message targets in hosted links without passing extra route options', () => {
+	const origin = 'https://margin.example';
+	expect(hostedDocumentLink(origin + '/main/chat/chat-1/spaceId/team/messageId/msg-1', origin))
+		.toBe('anytype://object?objectId=chat-1&spaceId=team&messageId=msg-1');
+	expect(hostedDocumentLink(origin + '/main/set/table/spaceId/team', origin)).toBe('anytype://object?objectId=table&spaceId=team');
+	expect(hostedDocumentLink(origin + '/main/settings/profile/spaceId/team', origin)).toBe('');
+});
+
+it('reads a hosted invitation only from a same-origin fragment', () => {
+	const origin = 'https://margin.example';
+	const url = new URL(origin + '/invite/#cid=test&key=example&action=extra');
+	expect(hostedInviteRoute(url, origin)).toBe('/main/invite/?cid=test&key=example');
+	expect(hostedInviteRoute(url, 'https://elsewhere.example')).toBe('');
+	expect(hostedInviteRoute(new URL(origin + '/invite/?cid=test&key=example'), origin)).toBe('');
 });

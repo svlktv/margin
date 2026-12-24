@@ -1196,8 +1196,13 @@ class UtilObject {
 			analytics.event('CopyLink', { route });
 		};
 
-		if (hostedWeb && !add && (this.actionByLayout(object.layout) === 'edit')) {
-			cb(window.location.origin + '/main/edit/' + object.id + '/spaceId/' + space.targetSpaceId);
+		if (hostedWeb) {
+			const messageId = new URLSearchParams(add || '').get('messageId');
+			const route = U.Router.build({
+				page: 'main', action: this.actionByLayout(object.layout), id: object.id, spaceId: space.targetSpaceId,
+				...(messageId ? { messageId } : {}),
+			});
+			cb(window.location.origin + route);
 			return;
 		};
 

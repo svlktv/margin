@@ -320,6 +320,7 @@ const Editable = forwardRef<EditableRefProps, Props>(({
 				className={cne.join(' ')}
 				contentEditable={true}
 				suppressContentEditableWarning={true}
+				aria-label={placeholder || undefined}
 				spellCheck={spellcheck}
 				onKeyDown={onKeyDownHandler}
 				onKeyUp={onKeyUpHandler}

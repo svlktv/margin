@@ -1,3 +1,4 @@
+import { hostedWeb } from 'Lib/web/hosted';
 import * as I from 'Interface';
 import Storage from 'Lib/storage';
 
@@ -768,6 +769,7 @@ class UtilSpace {
 	 * @returns {string} The invite link.
 	 */
 	getInviteLink (cid: string, key: string) {
+		if (hostedWeb) return window.location.origin + '/invite/#' + new URLSearchParams({ cid, key });
 		return U.Data.isAnytypeNetwork() ? U.String.sprintf(J.Url.invite, cid, key) : `${J.Constant.protocol}://invite/?cid=${cid}&key=${key}`;
 	};
 

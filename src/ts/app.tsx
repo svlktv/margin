@@ -1,3 +1,4 @@
+import { hostedInviteRoute } from 'Lib/objectLink';
 import React, { FC, useState, useRef, useEffect, useCallback } from 'react';
 import { startDailyReportSchedule } from 'Lib/dailyReport';
 import * as hs from 'history';
@@ -362,7 +363,9 @@ const App: FC = () => {
 		const tabId = electron.tabId();
 
 		// Validate tab route — don't restore blank/void/auth routes
-		let route = String(data.route || redirect || '');
+		const invitation = hostedWeb && hostedInviteRoute(new URL(window.location.href), window.location.origin);
+		if (invitation) window.history.replaceState(null, '', '/');
+		let route = String(invitation || data.route || redirect || '');
 
 		// An AI link is never restored as a route: it waits as its catalog id until an app page shows. Main hands a
 		// cold link over on its own (`aiLink`), next to the tab's own route (A8)

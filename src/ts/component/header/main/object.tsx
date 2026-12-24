@@ -55,6 +55,9 @@ const HeaderMainObject = forwardRef<{}, I.HeaderComponent>((props, ref) => {
 	} else
 	if (U.Object.isTypeOrRelationLayout(object.layout) && !S.Block.isAllowed(object.restrictions, [ I.RestrictionObject.Delete ], true)) {
 		label = translate('commonSystem');
+	} else
+	if (!canWrite) {
+		label = translate('marginReadOnly');
 	};
 
 	if (!isDeleted) {
@@ -63,7 +66,7 @@ const HeaderMainObject = forwardRef<{}, I.HeaderComponent>((props, ref) => {
 				<div
 					className="path"
 					onClick={onSearch}
-					onMouseEnter={e => onTooltipShow(e, translate('headerTooltipPath'))}
+					onMouseEnter={e => onTooltipShow(e, translate(canWrite ? 'headerTooltipPath' : 'marginReaderHint'))}
 					onMouseLeave={onTooltipHide}
 				>
 					<IconObject object={object} size={18} />

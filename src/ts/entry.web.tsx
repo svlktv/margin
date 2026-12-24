@@ -30,7 +30,7 @@ if (url.searchParams.has('server') || url.searchParams.has('dataPath')) {
 };
 
 // Deep link: save initial URL path as redirect for the app to pick up after auth
-if (url.pathname !== '/') {
+if ((url.pathname !== '/') && (url.pathname !== '/invite/')) {
 	localStorage.setItem('anytype_redirect', JSON.stringify(url.pathname + url.search));
 }
 

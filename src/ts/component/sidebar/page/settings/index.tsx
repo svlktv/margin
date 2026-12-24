@@ -1,3 +1,4 @@
+import { isCommonSpace } from 'Lib/commonSpace';
 import React, { forwardRef, useRef, useEffect, useState } from 'react';
 import { Icon, IconObject, Label } from 'Component';
 import { AutoSizer, CellMeasurer, InfiniteLoader, List, CellMeasurerCache } from 'react-virtualized';
@@ -66,7 +67,7 @@ const SidebarPageSettingsIndex = forwardRef<{}, I.SidebarPageComponent>((props, 
 		const integrations: any[] = [ ...importExport, { id: 'aiApps', iconParam: { name: 'settings/aiApps' }, isExternal: true } ];
 
 		const isOwner = U.Space.isMyOwner();
-		const leaveOrRemove = !spaceview.isPersonal ? {
+		const leaveOrRemove = !spaceview.isPersonal && !isCommonSpace(space) ? {
 			id: 'remove',
 			iconParam: isOwner ? { name: 'menu/action/remove', color: 'destructive' } : { name: 'menu/action/leave', color: 'destructive' },
 			name: isOwner ? translate('pageSettingsSpaceDeleteSpace') : translate('commonLeaveSpace'),

@@ -48,9 +48,19 @@ export function hostedDocumentLink (url: string, origin: string): string {
 	try {
 		const parsed = new URL(url);
 		if ((parsed.origin !== origin) || ![ 'http:', 'https:' ].includes(parsed.protocol)) return '';
-		const match = parsed.pathname.match(/^\/main\/edit\/([\w.-]+)\/spaceId\/([\w.-]+)\/?$/);
-		return match ? 'anytype://object?objectId=' + match[1] + '&spaceId=' + match[2] : '';
+		const match = parsed.pathname.match(/^\/main\/(?:edit|media|set|relation|chat|date)\/([\w.-]+)\/spaceId\/([\w.-]+)(?:\/messageId\/([\w.-]+))?\/?$/);
+		if (!match) return '';
+		return 'anytype://object?objectId=' + match[1] + '&spaceId=' + match[2] + (match[3] ? '&messageId=' + match[3] : '');
 	} catch {
 		return '';
 	};
+}
+
+export function hostedInviteRoute (url: URL, origin: string): string {
+	if ((url.origin !== origin) || (url.pathname !== '/invite/') || !url.hash) return '';
+	const params = new URLSearchParams(url.hash.slice(1));
+	const cid = params.get('cid');
+	const key = params.get('key');
+	if (!cid || !key) return '';
+	return '/main/invite/?' + new URLSearchParams({ cid, key });
 }

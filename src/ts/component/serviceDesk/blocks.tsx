@@ -263,7 +263,8 @@ export const DeskBlocks = forwardRef<DeskBlockRef, Props>((props, ref) => {
 					isSelectionDisabled={true} isContextMenuDisabled={true}
 					onKeyDown={onKeyDown} onKeyUp={() => {}} onMenuAdd={onMenuAdd} onPaste={onPaste}
 					localEditor={{
-						save, chooseObject, placeholder: !index ? props.placeholder : '',
+						toolbarTop: () => wrapper.current?.closest('fieldset')?.getBoundingClientRect().top,
+						save, chooseObject, placeholder: blocks.length === 1 ? props.placeholder : '',
 						renderMention: param => <DeskDocumentLink document={asDocument(param)} inline={true} />,
 					}} />
 			))}

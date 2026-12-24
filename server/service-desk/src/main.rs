@@ -140,6 +140,7 @@ struct TicketQuery {
     mine: Option<bool>,
     unassigned: Option<bool>,
     done: Option<bool>,
+    open: Option<bool>,
     q: Option<String>,
 }
 
@@ -167,6 +168,10 @@ async fn tickets(
             .filter(|ticket| {
                 !query.mine.unwrap_or_default()
                     || ticket.assignee.as_deref() == Some(user.id.as_str())
+            })
+            .filter(|ticket| {
+                !query.open.unwrap_or_default()
+                    || !matches!(ticket.status, Status::Done | Status::Closed)
             })
             .filter(|ticket| {
                 !query.done.unwrap_or_default()
@@ -265,7 +270,13 @@ async fn get_ticket(
     Path(id): Path<u64>,
 ) -> JsonResult {
     run(store, headers, false, move |data, user| {
-        ok(visible_ticket(data, id, &user)?.view(&user))
+        let mut view = visible_ticket(data, id, &user)?.view(&user);
+        if let Some(notice) = data.notices.iter().rev().find(|notice| {
+            !notice.read && notice.ticket_id == id && notice.visible_to(&user, &data.tickets)
+        }) {
+            view["lastUnreadNotice"] = json!(notice.id);
+        }
+        ok(view)
     })
     .await
 }
@@ -505,9 +516,18 @@ async fn reply(
         let view = ticket.view(&user);
         let author = ticket.author.id.clone();
         let assignee = ticket.assignee.clone();
+        if input.internal {
+            let recipients = match assignee {
+                Some(id) if id == user.id => Vec::new(),
+                Some(id) => vec![id],
+                None => data.team(&user.id),
+            };
+            data.notify(id, recipients, NoticeKind::InternalNote);
+            return ok(view);
+        }
         let mut recipients = ticket.participants.clone();
         recipients.remove(&user.id);
-        if !input.internal && !is_author {
+        if !is_author {
             recipients.insert(author.clone());
         }
         if let Some(assignee) = assignee.filter(|id| id != &user.id) {
@@ -515,14 +535,12 @@ async fn reply(
         } else if is_author || !user.role.staff() {
             recipients.extend(data.team(&user.id));
         }
-        if !input.internal {
-            if next.is_some() {
-                recipients.insert(author);
-                recipients.remove(&user.id);
-                data.notify(id, recipients, NoticeKind::StatusChanged);
-            } else {
-                data.notify(id, recipients, NoticeKind::Reply);
-            }
+        if next.is_some() {
+            recipients.insert(author);
+            recipients.remove(&user.id);
+            data.notify(id, recipients, NoticeKind::StatusChanged);
+        } else {
+            data.notify(id, recipients, NoticeKind::Reply);
         }
         ok(view)
     })
@@ -694,13 +712,7 @@ async fn notifications(
     Query(query): Query<NoticeQuery>,
 ) -> JsonResult {
     run(store, headers, false, move |data, user| {
-        let visible = |notice: &&model::Notice| {
-            notice.recipient == user.id
-                && data
-                    .tickets
-                    .get(&notice.ticket_id)
-                    .is_some_and(|ticket| ticket.readable(&user))
-        };
+        let visible = |notice: &&model::Notice| notice.visible_to(&user, &data.tickets);
         let unread = data
             .notices
             .iter()
@@ -721,6 +733,14 @@ async fn notifications(
         } else {
             None
         };
+        let items: Vec<_> = items
+            .into_iter()
+            .map(|notice| {
+                let mut item = json!(notice);
+                item["title"] = json!(data.tickets[&notice.ticket_id].title);
+                item
+            })
+            .collect();
         Ok(Json(
             json!({ "data": items, "unread": unread, "next": next }),
         ))
@@ -728,7 +748,13 @@ async fn notifications(
     .await
 }
 
+#[derive(Deserialize)]
+struct ReadQuery {
+    through: Option<bool>,
+}
+
 async fn mark_notice(
+    Query(query): Query<ReadQuery>,
     State(store): State<App>,
     headers: HeaderMap,
     Path(id): Path<u64>,
@@ -737,16 +763,21 @@ async fn mark_notice(
         let notice = data
             .notices
             .iter_mut()
-            .find(|notice| {
-                notice.id == id
-                    && notice.recipient == user.id
-                    && data
-                        .tickets
-                        .get(&notice.ticket_id)
-                        .is_some_and(|ticket| ticket.readable(&user))
-            })
+            .find(|notice| notice.id == id && notice.visible_to(&user, &data.tickets))
             .ok_or_else(Fault::missing)?;
         notice.read = true;
+        if query.through.unwrap_or_default() {
+            // Only acknowledge events present when this ticket was fetched.
+            let ticket_id = notice.ticket_id;
+            for item in &mut data.notices {
+                if item.id < id
+                    && item.ticket_id == ticket_id
+                    && item.visible_to(&user, &data.tickets)
+                {
+                    item.read = true;
+                }
+            }
+        }
         Ok(StatusCode::NO_CONTENT)
     })
     .await

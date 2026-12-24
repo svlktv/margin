@@ -171,6 +171,52 @@ async fn privacy_covers_search_details_updates_and_notifications() {
 }
 
 #[tokio::test]
+async fn internal_notices_follow_current_roles_and_ticket_read_boundary() {
+    let directory = TempDir::new().unwrap();
+    let app = app(&directory);
+    let (id, key) = user(&app, "Specialist", "specialist").await;
+    let path = ticket(&app, &key, "Check access").await;
+    let replies = format!("{path}/replies");
+    let note = json!({"body":"Internal discussion", "internal":true});
+    for _ in 0..2 {
+        assert_eq!(
+            request(&app, "POST", &replies, ADMIN, note.clone()).await.0,
+            StatusCode::OK
+        );
+    }
+    let (_, notices) = request(&app, "GET", "/notifications", &key, Value::Null).await;
+    assert_eq!(notices["data"][0]["kind"], "internal_note");
+    assert_eq!(notices["data"][0]["title"], "Check access");
+    let (_, detail) = request(&app, "GET", &path, &key, Value::Null).await;
+    let last = &detail["data"]["lastUnreadNotice"];
+    assert_eq!(last, &notices["data"][0]["id"]);
+    request(&app, "POST", &replies, ADMIN, note).await;
+    let read = format!("/notifications/{last}?through=true");
+    assert_eq!(
+        request(&app, "PATCH", &read, &key, Value::Null).await.0,
+        StatusCode::NO_CONTENT
+    );
+    let (_, notices) = request(&app, "GET", "/notifications", &key, Value::Null).await;
+    assert_eq!(notices["unread"], 1);
+    let role = format!("/users/{id}");
+    assert_eq!(
+        request(&app, "PATCH", &role, ADMIN, json!({"role":"employee"}))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let (_, notices) = request(&app, "GET", "/notifications", &key, Value::Null).await;
+    assert_eq!(notices["data"], json!([]));
+    assert_eq!(
+        request(&app, "PATCH", &read, &key, Value::Null).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let (_, detail) = request(&app, "GET", &path, &key, Value::Null).await;
+    assert_eq!(detail["data"]["replies"], json!([]));
+    assert!(detail["data"].get("lastUnreadNotice").is_none());
+}
+
+#[tokio::test]
 async fn workflow_and_account_changes_apply_to_live_keys_and_survive_restart() {
     let directory = TempDir::new().unwrap();
     let app = app(&directory);

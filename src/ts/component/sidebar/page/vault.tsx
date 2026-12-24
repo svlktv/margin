@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom';
 import React, { forwardRef, useRef, useEffect, useState, memo, MouseEvent } from 'react';
 import { AutoSizer, CellMeasurer, InfiniteLoader, List, CellMeasurerCache } from 'react-virtualized';
 import { DndContext, closestCenter, useSensors, useSensor, PointerSensor, KeyboardSensor } from '@dnd-kit/core';
@@ -18,6 +19,7 @@ const VAULT_MINIMAL_OFFSET = 44;
 const SidebarPageVault = forwardRef<{}, I.SidebarPageComponent>((props, ref) => {
 
 	const { getId } = props;
+	const inDesk = useLocation().pathname.split('/')[2] === 'service-desk';
 	const { space, vaultIsMinimal } = S.Common;
 	const [ filter, setFilter ] = useState('');
 	const checkKeyUp = useRef(false);
@@ -457,7 +459,7 @@ const SidebarPageVault = forwardRef<{}, I.SidebarPageComponent>((props, ref) => 
 		const counter = <ChatCounter spaceId={targetSpaceId} isMinimal={vaultIsMinimal} />;
 		const icons = [];
 
-		if (targetSpaceId == space) {
+		if (!inDesk && (targetSpaceId == space)) {
 			cn.push('active');
 		};
 

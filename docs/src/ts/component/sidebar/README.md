@@ -2,6 +2,10 @@
 
 Collapsible sidebars for navigation, object properties, and type configuration. **21 files**.
 
+## Service Desk
+
+The space list uses the existing left sidebar. The ticket queue has its own per-account layout in `serviceDesk/queueLayout.ts`. Drag its separator or use Left, Right, Home and End to resize. Double-click restores automatic sizing. The queue toggle moves to the ticket header while collapsed. At 720px or less of available desk width, the list and detail alternate without overwriting the preferred layout.
+
 ## Left Sidebar (`left.tsx`)
 
 Main navigation sidebar with sub-pages:

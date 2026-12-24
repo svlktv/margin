@@ -209,6 +209,7 @@ impl Ticket {
 #[serde(rename_all = "snake_case")]
 pub enum NoticeKind {
     NewTicket,
+    InternalNote,
     Reply,
     Assigned,
     Unassigned,
@@ -227,6 +228,16 @@ pub struct Notice {
     pub status: Option<Status>,
     pub read: bool,
     pub created_at: u64,
+}
+
+impl Notice {
+    pub fn visible_to(&self, user: &User, tickets: &BTreeMap<u64, Ticket>) -> bool {
+        self.recipient == user.id
+            && (!matches!(self.kind, NoticeKind::InternalNote) || user.role.staff())
+            && tickets
+                .get(&self.ticket_id)
+                .is_some_and(|ticket| ticket.readable(user))
+    }
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -250,11 +261,11 @@ impl Data {
     ) {
         let ticket = &self.tickets[&ticket_id];
         for id in recipients {
-            if self
-                .accounts
-                .get(&id)
-                .is_some_and(|account| account.user.active && ticket.readable(&account.user))
-            {
+            if self.accounts.get(&id).is_some_and(|account| {
+                account.user.active
+                    && ticket.readable(&account.user)
+                    && (!matches!(kind, NoticeKind::InternalNote) || account.user.role.staff())
+            }) {
                 self.next_notice += 1;
                 self.notices.push(Notice {
                     id: self.next_notice,

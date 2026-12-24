@@ -2,6 +2,12 @@
 
 Run anytype-ts in a browser without Electron for development and testing.
 
+## Hosted Margin
+
+Copied object and message links use the current origin and the object's layout route. Space invitations carry their parameters in the URL fragment. The app clears the fragment and sends the invitation to the in-memory router on startup. Keep invitation parameters out of persisted redirects and browser history.
+
+Hosted help opens the Service Desk guide or a new request. To check responsive layout, clear browser emulation after each viewport test and verify the full window with the queue and reply controls visible.
+
 ## Quick Start
 
 ```bash

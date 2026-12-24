@@ -110,7 +110,7 @@ const PageMainSettingsAccount = forwardRef<I.PageRef, I.PageSettingsComponent>((
 							<Icon name="menu/action/copy" className="copy" />
 						</div>
 
-						<div className="upsellWrapper">
+						{U.Data.isAnytypeNetwork() ? <div className="upsellWrapper">
 							<div className="text">
 								<Icon />
 								<Title text={translate('membershipUpsellAnyIdTitle')} />
@@ -121,7 +121,7 @@ const PageMainSettingsAccount = forwardRef<I.PageRef, I.PageSettingsComponent>((
 									onClick={onUpsell}
 								/>
 							</div>
-						</div>
+						</div> : null}
 					</div>
 				)
 			) : ''}

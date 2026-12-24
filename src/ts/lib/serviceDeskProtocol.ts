@@ -2,7 +2,7 @@
 export type DeskRole = 'employee' | 'specialist' | 'admin';
 export type DeskStatus = 'waiting_support' | 'in_progress' | 'waiting_response' | 'done' | 'closed';
 export type DeskPriority = 'low' | 'normal' | 'high' | 'critical';
-export type DeskNoticeKind = 'new_ticket' | 'reply' | 'assigned' | 'unassigned' | 'participant' | 'status_changed';
+export type DeskNoticeKind = 'new_ticket' | 'internal_note' | 'reply' | 'assigned' | 'unassigned' | 'participant' | 'status_changed';
 
 export interface DeskPerson { id: string; name: string }
 export interface DeskUser extends DeskPerson { login?: string; librarySpaceId?: string; role: DeskRole; active: boolean }
@@ -28,12 +28,13 @@ export interface DeskSummary {
 	author: DeskPerson; assignee: string | null; updatedAt: number;
 }
 export interface DeskTicket extends DeskSummary {
+	lastUnreadNotice?: number;
 	parts?: DeskPart[];
 	participants?: string[]; revision: number | null; description: string; documents?: DeskDocument[]; replies: DeskReply[]; events: DeskEvent[];
 	allowedStatuses: DeskStatus[]; createdAt: number;
 }
 export interface DeskNotice {
-	id: number; ticketId: number; kind: DeskNoticeKind; status?: DeskStatus; read: boolean; createdAt: number;
+	id: number; ticketId: number; title?: string; kind: DeskNoticeKind; status?: DeskStatus; read: boolean; createdAt: number;
 }
 export interface DeskConnection { origin: string; key: string }
 export interface DeskRequest { path: string; method?: 'GET' | 'POST' | 'PATCH'; body?: unknown }

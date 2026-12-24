@@ -28,7 +28,7 @@ const PageServiceDesk = () => {
 	}, []);
 
 	return session ? (
-		<DeskWorkspace key={[ accountId, session.user.id, session.user.role ].join('/')} accountId={accountId} user={session.user} unread={session.unread} id={id} />
+		<DeskWorkspace key={[ accountId, session.user.id, session.user.role ].join('/')} accountId={accountId} user={session.user} unread={session.unread} id={id} entry={routeId} />
 	) : (
 		<div className="marginDesk">
 			<header className="deskHeader">

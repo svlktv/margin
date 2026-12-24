@@ -1,3 +1,4 @@
+import { hostedWeb } from 'Lib/web/hosted';
 import { history as historyPopup } from 'Lib/history';
 import * as I from 'Interface';
 import * as Sentry from '@sentry/browser';
@@ -1284,6 +1285,10 @@ class Keyboard {
 	 * Handles contact URL action.
 	 */
 	onContactUrl () {
+		if (hostedWeb) {
+			U.Router.go('/main/service-desk/new', {});
+			return;
+		};
 		const { account } = S.Auth;
 		if (!account) {
 			return;

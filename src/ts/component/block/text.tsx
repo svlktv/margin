@@ -248,6 +248,9 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 			renderMarkup();
 		};
 
+		if (localEditor?.placeholder && !text) {
+			placeholderCheck();
+		} else
 		if (text) {
 			placeholderHide();
 		};
@@ -481,7 +484,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 			{ key: 'moveSelectionDown', preventDefault: true },
 			{ key: 'relation' },
 			{ key: 'duplicate', preventDefault: true },
-			{ key: 'selectAll', preventDefault: true },
+			{ key: 'selectAll', preventDefault: !localEditor },
 			{ key: 'back' },
 			{ key: 'forward' },
 			{ key: 'zoomIn' },
@@ -490,8 +493,8 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 			{ key: 'menuAction' },
 			{ key: 'pageLock' },
 			{ key: `${cmd}+v` },
-			{ key: `${cmd}+c`, preventDefault: true },
-			{ key: `${cmd}+x`, preventDefault: true },
+			{ key: `${cmd}+c`, preventDefault: !localEditor },
+			{ key: `${cmd}+x`, preventDefault: !localEditor },
 			{ key: `shift+space` },
 			{ key: `ctrl+shift+/` },
 			{ key: 'theme' },
@@ -503,7 +506,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 
 		// Non-code blocks: saveKeys handles save + onKeyDown for block indentation.
 		// Code blocks handle indent/outdent separately (tab characters in text).
-		if (!block.isTextCode()) {
+		if (!localEditor && !block.isTextCode()) {
 			saveKeys.push({ key: 'indent', preventDefault: true });
 			saveKeys.push({ key: 'outdent', preventDefault: true });
 		};
@@ -912,12 +915,21 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 		onKeyDown(e, value, marksRef.current, range, props);
 	};
 	
+	const dismissLocalToolbar = () => {
+		if (!localEditor || keyboard.isContextCloseDisabled) return;
+		S.Common.clearTimeout('blockContext');
+		if (S.Menu.get('blockContext')?.param.data?.blockId === block.id) {
+			S.Menu.close('blockContext');
+		};
+	};
+
 	const onKeyUpHandler = (e: any) => {
 		e.persist();
 
 		const { filter } = S.Common;
 		const range = getRange();
 
+		if (range.from === range.to) dismissLocalToolbar();
 		publishPresence(range);
 		const langCodes = Object.keys(Prism.languages).join('|');
 		const langKey = '```(' + langCodes + ')?';
@@ -1533,12 +1545,13 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 			return;
 		};
 
-		if (block.isTextTitle() || block.isTextDescription()) {
+		if (localEditor?.placeholder || block.isTextTitle() || block.isTextDescription()) {
 			placeholderCheck();
 		} else {
 			placeholderHide();
 		};
 
+		dismissLocalToolbar();
 		// Flush any pending debounced save before the immediate save on blur
 		window.clearTimeout(timeoutText.current);
 		setText(marksRef.current, true);
@@ -1684,6 +1697,12 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 		S.Menu.closeAll([ 'blockAdd', 'blockMention' ]);
 
 		S.Common.setTimeout('blockContext', 150, () => {
+			// A local selection can be deleted or replaced before the menu opens.
+			if (localEditor) {
+				const current = getRange();
+				if ((focus.state.focused !== block.id) || (current?.from !== currentFrom) || (current?.to !== currentTo)) return;
+			};
+
 			const onChange = (marks: I.Mark[]) => {
 				setValue(value);
 				marksRef.current = marks;
@@ -1714,7 +1733,9 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 					element: el,
 					recalcRect: () => {
 						const rect = U.Dom.getSelectionRect();
-						return rect ? { ...rect, y: rect.y + window.scrollY } : null;
+						if (!rect) return null;
+						const top = localEditor?.toolbarTop?.() ?? rect.y;
+						return { ...rect, y: Math.min(top, rect.y) + window.scrollY };
 					},
 					type: I.MenuType.Horizontal,
 					offsetY: -8,
@@ -1874,7 +1895,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 
 	let marker: any = null;
 	let markerIcon = null;
-	let placeholder = localEditor?.placeholder || translate('placeholderBlock');
+	let placeholder = localEditor?.placeholder ?? translate('placeholderBlock');
 	let additional = null;
 	let spellcheck = true;
 

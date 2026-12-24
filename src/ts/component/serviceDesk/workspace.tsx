@@ -4,15 +4,21 @@ import * as I from 'Interface';
 import { callDesk, noticeText } from 'Lib/serviceDesk';
 import { deskPriorities, deskStatuses, type DeskPart, type DeskNotice, type DeskPerson,
 	type DeskSummary, type DeskTicket, type DeskUser } from 'Lib/serviceDeskProtocol';
+import { useQueueLayout } from './queueLayout';
 import { DeskDocumentLink, DeskText } from './documents';
 import { DeskBlocks, messageContent, type DeskBlockRef } from './blocks';
 
-type View = 'all' | 'mine' | 'done' | 'notifications';
+type View = 'open' | 'all' | 'mine' | 'done' | 'notifications';
 type Draft = { body: string; parts: DeskPart[] };
 type ReplyMode = 'reply' | 'note';
 type ReplyDrafts = Partial<Record<ReplyMode, Draft>>;
-type Props = { accountId: string; user: DeskUser; unread: number; id?: number };
+type Props = { accountId: string; user: DeskUser; unread: number; entry?: string; id?: number };
 const emptyTicket = () => ({ title: '', description: '', parts: [] as DeskPart[], priority: 'normal' });
+const contentError = (text: string, documents: unknown[]) => {
+	if (Array.from(text).length > 6000) return translate('marginDeskTextLimit');
+	if (documents.length > 10) return translate('marginDeskDocumentLimit');
+	return '';
+};
 const emptyDraft = (): Draft => ({ body: '', parts: [] });
 // The session keeps the same user object until disconnect or a role change.
 const sessionDrafts = new WeakMap<DeskUser, { ticket: ReturnType<typeof emptyTicket>; replies: Map<number, ReplyDrafts> }>();
@@ -133,9 +139,9 @@ const DeskParticipants = ({ accountId, ticket, canEdit, pending, onChange }: Par
 };
 
 
-const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
+const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 	const staff = user.role !== 'employee';
-	const [ view, setView ] = useState<View>('all');
+	const [ view, setView ] = useState<View>(staff ? 'open' : 'all');
 	const [ query, setQuery ] = useState('');
 	const [ unassigned, setUnassigned ] = useState(false);
 	const [ status, setStatus ] = useState('');
@@ -151,10 +157,15 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 	});
 	const [ guide, setGuide ] = useState(false);
 	const [ creating, setCreating ] = useState(false);
+	useEffect(() => {
+		setCreating(entry === 'new');
+		setGuide(entry === 'help');
+	}, [ entry ]);
 	const editor = useRef<DeskBlockRef>(null);
 	const composer = useRef<HTMLFormElement>(null);
 	const [ sent, setSent ] = useState(0);
 	const [ newPriority, setNewPriority ] = useState(drafts.ticket.priority);
+	const [ afterSend, setAfterSend ] = useState('');
 	const [ mode, setMode ] = useState<ReplyMode>('reply');
 	const [ replies, setReplies ] = useState<ReplyDrafts>(() => drafts.replies.get(id) || {});
 	const internal = mode === 'note';
@@ -184,27 +195,36 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 			if (status) params.set('status', status);
 			if (unassigned && staff && (view === 'all')) params.set('unassigned', 'true');
 			if (view === 'mine' && staff) params.set('mine', 'true');
+			if (view === 'open') params.set('open', 'true');
 			if (view === 'done') params.set('done', 'true');
 		};
 		if (before) params.set('before', String(before));
 		return listEndpoint + '?' + params.toString();
 	}
 
-	async function loadList (signal?: AbortSignal, before?: number) {
+	async function loadList (signal?: AbortSignal, before?: number, count = 1) {
 		const scope = ++scopeRef.current;
 		try {
-			if (isInbox) {
-				const reply = await callDesk<DeskNotice[]>(accountId, { path: queryParams(before) }, signal);
-				if (scope !== scopeRef.current) return;
-				setNotices(items => before ? items.concat(reply.data || []) : reply.data || []);
-				setCursor(reply.next);
-			} else {
-				const reply = await callDesk<DeskSummary[]>(accountId, { path: queryParams(before) }, signal);
-				if (scope !== scopeRef.current) return;
-				setRows(items => before ? items.concat(reply.data || []) : reply.data || []);
-				setCursor(reply.next);
+			const fetchPages = async <T,>() => {
+				const items: T[] = [];
+				let next = before;
+				do {
+					const reply = await callDesk<T[]>(accountId, { path: queryParams(next) }, signal);
+					if (scope !== scopeRef.current) return;
+					items.push(...(reply.data || []));
+					next = reply.next;
+				} while (next && (items.length < count));
+				setCursor(next);
+				return items;
 			};
-			setListError('');
+			if (isInbox) {
+				const page = await fetchPages<DeskNotice>();
+				if (page) setNotices(items => before ? items.concat(page) : page);
+			} else {
+				const page = await fetchPages<DeskSummary>();
+				if (page) setRows(items => before ? items.concat(page) : page);
+			};
+			if (scope === scopeRef.current) setListError('');
 		} catch (error) {
 			if (!signal?.aborted && scope === scopeRef.current) setListError(error.message);
 		} finally {
@@ -236,8 +256,8 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 
 	useEffect(() => {
 		if (!listRevision && !unread) return;
-		if (listLoading || (rows.length > 35) || (notices.length > 100)) return;
-		void loadList();
+		if (listLoading) return;
+		void loadList(undefined, undefined, isInbox ? notices.length : rows.length);
 	}, [ listRevision, unread ]);
 
 	useEffect(() => {
@@ -253,6 +273,7 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 		setDetailError('');
 		setShowActivity(false);
 		setMode('reply');
+		setAfterSend('');
 		setReplies(drafts.replies.get(id) || {});
 		setDetailLoading(Boolean(id));
 		readerRef.current?.scrollTo(0, 0);
@@ -281,6 +302,21 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 		void read();
 		return () => controller.abort();
 	}, [ id, refresh, listRevision, unread ]);
+
+	useEffect(() => {
+		const last = ticket?.lastUnreadNotice;
+		if (!last || creating || (ticket.id !== id)) return;
+		const acknowledge = () => {
+			if (document.hidden) return;
+			document.removeEventListener('visibilitychange', acknowledge);
+			void callDesk(accountId, { path: '/notifications/' + last + '?through=true', method: 'PATCH' })
+				.then(() => setListRevision(count => count + 1))
+				.catch(error => setListError(error.message));
+		};
+		document.addEventListener('visibilitychange', acknowledge);
+		acknowledge();
+		return () => document.removeEventListener('visibilitychange', acknowledge);
+	}, [ accountId, ticket?.lastUnreadNotice, creating, id ]);
 
 	useEffect(() => {
 		if (!staff && view === 'mine') setView('all');
@@ -347,12 +383,7 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 			setListRevision(value => value + 1);
 		});
 	};
-	const readNotice = (notice: DeskNotice) => {
-		go(notice.ticketId);
-		if (notice.read) return;
-		void callDesk(accountId, { path: '/notifications/' + notice.id, method: 'PATCH' })
-			.then(() => setListRevision(count => count + 1)).catch(error => setListError(error.message));
-	};
+
 	const authorName = (value: string) => {
 		if (!value) return translate('marginDeskUnassigned');
 		return team.find(person => person.id === value)?.name || translate('marginDeskUnknownStaff');
@@ -369,6 +400,7 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 	const statuses = deskStatuses.filter(value => {
 		const finished = (value === 'closed') || (value === 'done');
 		if (view === 'done') return finished;
+		if (view === 'open') return !finished;
 		return !unassigned || !finished;
 	});
 	const startTicket = () => {
@@ -378,9 +410,12 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 		setCreating(true);
 		readerRef.current?.scrollTo(0, 0);
 	};
+	const queue = useQueueLayout(accountId);
 	const cn = [ 'marginDesk', id || creating || guide ? 'withDetail' : '' ];
+	if (queue.collapsed) cn.push('queueCollapsed');
 	const views: { id: string; icon: string; label: string; active: boolean; select: () => void }[] = [
-		{ id: 'all', icon: 'type/file-tray-full', label: staff ? 'marginDeskAll' : 'marginDeskMyTickets',
+		...(staff ? [ { id: 'open', icon: 'type/file-tray-full', label: 'marginDeskOpen', active: view === 'open', select: () => selectView('open') } ] : []),
+		{ id: 'all', icon: 'type/ticket', label: staff ? 'marginDeskAll' : 'marginDeskMyTickets',
 			active: (view === 'all') && !unassigned, select: () => selectView('all') },
 		...(staff ? [
 			{ id: 'unassigned', icon: 'type/person-add', label: 'marginDeskUnclaimed',
@@ -392,8 +427,12 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 	];
 	const settingsLabel = translate(user.role === 'admin' ? 'marginDeskUsers' : 'commonAppSettings');
 	const error = creating ? detailError : detailError || readError;
-	const canTake = staff && visible?.assignee && !mine && !completed && (visible.status !== 'closed');
 	const hasDraft = !!draft.body.trim();
+	const canTransition = canResolve && !internal && hasDraft;
+	useEffect(() => {
+		if (!canTransition) setAfterSend('');
+	}, [ canTransition ]);
+	const replyHint = staff ? 'marginDeskStaffReply' : 'marginDeskReply';
 	const changeStatus = (status: string) => {
 		if ((status === 'done' || status === 'waiting_response') && replies.reply?.body.trim()) {
 			setDetailError(translate('marginDeskSendFirst'));
@@ -401,19 +440,31 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 		};
 		update({ status, ...((status === 'in_progress') && !visible.assignee ? { assignee: user.id } : {}) });
 	};
+	const toggleRef = useRef<HTMLButtonElement>(null);
+	const queueLabel = translate(queue.collapsed ? 'marginDeskShowQueue' : 'marginDeskHideQueue');
+	const queueToggle = (
+		<button className="deskIconButton deskQueueToggle" type="button" title={queueLabel} aria-label={queueLabel}
+			ref={toggleRef} aria-expanded={!queue.collapsed} aria-controls="deskQueue" onClick={() => {
+				queue.toggle();
+				window.requestAnimationFrame(() => toggleRef.current?.focus({ preventScroll: true }));
+			}}>
+			<Icon name="widget/sidebarToggle" />
+		</button>
+	);
 	const vaultToggle = (
 		<button className="deskIconButton deskVaultToggle" type="button" title={translate('marginDeskChannels')} aria-label={translate('marginDeskChannels')}
 			onClick={() => sidebar.toggle(I.SidebarPanel.Left)}><Icon name="widget/vaultToggle" /></button>
 	);
 
 	return (
-		<div className={cn.join(' ')}>
-			<section className="deskQueue" aria-label={translate('marginDeskQueue')}>
+		<div className={cn.join(' ')} ref={queue.container}>
+			<section id="deskQueue" className="deskQueue" style={{ flexBasis: queue.width }} aria-label={translate('marginDeskQueue')}>
 				<div className="deskQueueBar">
 					{vaultToggle}
-					<button className="deskQuietButton" type="button" onClick={() => { go(); setGuide(true); }}>{translate('marginDeskGuide')}</button>
+					<button className="deskQuietButton" type="button" onClick={() => { U.Router.go('/main/service-desk/help', {}); }}>{translate('marginDeskGuide')}</button>
 					<button className="deskIconButton deskSettings" type="button" title={settingsLabel} aria-label={settingsLabel}
 						onClick={() => Action.openSettings('serviceDesk', '')}><Icon name="header/settings" /></button>
+					{!queue.collapsed ? queueToggle : null}
 				</div>
 				<div className="deskQueueBody">
 					<div className="deskQueueHead">
@@ -449,10 +500,10 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 								}}>{translate('marginDeskReset')}</button> : null}
 							</div> : null}
 						{isInbox ? notices.map(notice => (
-							<button type="button" className={'deskRow' + (notice.read ? '' : ' isUnread')} key={notice.id} onClick={() => readNotice(notice)}>
-								<strong>{noticeText(notice)}</strong>
+							<button type="button" className={'deskRow' + (notice.read ? '' : ' isUnread')} key={notice.id} onClick={() => go(notice.ticketId)}>
+								<strong>{notice.title || noticeText(notice)}</strong>
 								<time title={displayDate(notice.createdAt)}>{shortDate(notice.createdAt)}</time>
-								<span className="deskRowMeta">{code(notice.ticketId)}</span>
+								<span className="deskRowMeta">{code(notice.ticketId)}{notice.title ? ' · ' + noticeText(notice) : ''}</span>
 							</button>
 						)) : rows.map(row => (
 							<button type="button" className="deskRow" key={row.id} aria-current={!creating && (row.id === id)} onClick={() => go(row.id)}>
@@ -460,8 +511,16 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 								<time title={displayDate(row.updatedAt)}>{shortDate(row.updatedAt)}</time>
 								<span className="deskRowMeta">
 									<Status status={row.status} />
+									{staff && [ 'high', 'critical' ].includes(row.priority) ? <span className={'deskPriority ' + row.priority}>
+										{priorityName(row.priority)}
+									</span> : null}
 									<span className="deskOwner">{code(row.id)}</span>
 								</span>
+								{staff ? <span className="deskRowPeople">
+									<span title={translate('marginDeskAuthor')}>{row.author.name}</span>
+									<Icon name="arrow/chevron" size={12} />
+									<span title={translate('marginDeskAssignee')}>{authorName(row.assignee)}</span>
+								</span> : null}
 							</button>
 						))}
 						{cursor ? <button className="button blank size28 deskMore" type="button" disabled={listLoading}
@@ -469,9 +528,11 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 					</div>
 				</div>
 			</section>
+			<div className="deskQueueResize" {...queue.separator} />
 			<section className="deskReader" aria-label={translate('marginDeskTicket')}>
 				<div className="deskReaderBar">
 					<div className="deskReaderNav">
+						{queue.collapsed ? queueToggle : null}
 						{vaultToggle}
 						<button className="deskIconButton deskBack" type="button" title={translate('marginDeskBack')} aria-label={translate('marginDeskBack')} onClick={() => go()}>
 							<Icon name="arrow/chevron" />
@@ -479,13 +540,10 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 					</div>
 					{creating || id ? <div className="deskReaderPath">
 						<Icon name="type/ticket" size={16} />
-						<span>{creating ? translate('marginDeskNew') : code(id) + (visible ? ' · ' + visible.title : '')}</span>
+						<span>{creating ? translate('marginDeskNew') : code(id)}</span>
 					</div> : null}
 					{visible && !creating ? <div className="deskReaderActions">
-						{canTake ? <button className="button blank size28" type="button" disabled={pending}
-							onClick={() => update({ assignee: user.id, ...(canStart ? { status: 'in_progress' } : {}) })}>
-							{translate('marginDeskAssignSelf')}
-						</button> : null}
+
 						{canClaim || (mine && canStart && (visible.status !== 'closed')) ?
 							<button type="button" className="button black size28" disabled={pending}
 								onClick={() => update({ assignee: user.id, ...(canStart ? { status: 'in_progress' } : {}) })}>
@@ -506,7 +564,7 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 					{!id && !creating ? <div className="deskPage deskGuide">
 						<div className="deskBrand" />
 						<h1 className="deskTitle">{translate('marginDeskTitle')}</h1>
-						<p>{translate('marginDeskGuideIntro')}</p>
+						<p>{translate(staff ? 'marginDeskStaffIntro' : 'marginDeskGuideIntro')}</p>
 						<button type="button" className="button black size32" onClick={startTicket}>{translate('marginDeskNew')}</button>
 						<h2>{translate('marginDeskGuide')}</h2>
 						{[ 'Request', 'Team', 'Document', ...(staff ? [ 'Staff' ] : []), ...(user.role === 'admin' ? [ 'Admin' ] : []) ].map(step =>
@@ -520,13 +578,17 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 					{creating ? <form className="deskPage deskNewTicket" onSubmit={event => {
 						event.preventDefault();
 						const { title, description, parts, priority } = drafts.ticket;
+						const content = messageContent(parts);
+						const error = contentError(description, content.documents);
+						if (error) return setDetailError(error);
 						if (!title.trim() || !description.trim()) {
-							setDetailError(translate('marginDeskInvalid'));
+							setDetailError(translate(!title.trim() ? 'marginDeskMissingTitle' : 'marginDeskMissingDescription'));
+							if (title.trim()) editor.current?.focus();
 							return;
 						};
 						void mutate(async () => {
 							const { data } = await callDesk<DeskTicket>(accountId, { path: '/tickets', method: 'POST',
-								body: { title, description, ...messageContent(parts), priority } });
+								body: { title, description, ...content, priority } });
 							drafts.ticket = emptyTicket();
 							selectView('all');
 							setQuery('');
@@ -557,8 +619,9 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 							<button className="button black size28" type="submit" disabled={pending}>{translate('marginDeskSubmit')}</button>
 							<button type="button" className="button blank size28" disabled={pending} onClick={() => {
 								drafts.ticket = emptyTicket();
+								if (entry === 'new') go();
+								else setCreating(false);
 								setDetailError('');
-								setCreating(false);
 							}}>{translate('commonCancel')}</button>
 						</div>
 					</form> : null}
@@ -572,12 +635,20 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 								</DeskSelect> : statusName(visible.status)}
 							</div>
 							<button type="button" className="deskQuietButton" aria-expanded={properties} onClick={() => setProperties(!properties)}>
-								<Icon name="arrow/chevron" size={12} />{translate('marginDeskProperties')}
+								<Icon name="arrow/chevron" size={12} />{translate(properties ? 'marginDeskHideProperties' : 'marginDeskProperties')}
 							</button>
 						</div>
 						{properties ? <div className="deskDetails" role="group" aria-label={translate('marginDeskProperties')}>
 							<span>{translate('marginDeskAssignee')}</span>
-							{staff ? <DeskSelect label={translate('marginDeskAssignee')} value={visible.assignee || ''} disabled={pending} onChange={value => update({ assignee: value })}
+							{staff ? <DeskSelect label={translate('marginDeskAssignee')} value={visible.assignee || ''} disabled={pending} onChange={value => {
+								if (!visible.assignee || mine) return update({ assignee: value });
+								S.Popup.open('confirm', { data: {
+									title: translate('marginDeskReassign'),
+									text: authorName(visible.assignee) + ' → ' + authorName(value),
+									textConfirm: translate('marginDeskChangeAssignee'), textCancel: translate('commonCancel'),
+									onConfirm: () => update({ assignee: value }),
+								} });
+							}}
 								options={[ { id: '', name: translate('marginDeskUnassigned') }, ...team ]}>{authorName(visible.assignee)}</DeskSelect> :
 								<strong>{authorName(visible.assignee)}</strong>}
 							<span>{translate('marginDeskPriority')}</span>
@@ -604,12 +675,16 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 								{visible.events.length ? visible.events.map((event, index) => <div key={index}>
 									<time>{displayDate(event.createdAt)}</time> <strong>{event.actor.name}</strong>
 									{event.status ? ' · ' + statusName(event.status) : ''}
-									{event.priority ? ' · ' + priorityName(event.priority) : ''}
-									{'assignee' in event && event.assignee !== null ? ' · ' + authorName(event.assignee) : ''}
+									{event.priority ? ' · ' + translate('marginDeskPriority') + ': ' + priorityName(event.priority) : ''}
+									{'assignee' in event && event.assignee !== null ? ' · ' + translate('marginDeskAssignee') + ': ' + authorName(event.assignee) : ''}
 								</div>) : translate('marginDeskNoChanges')}
 							</div> : null}
-							{visible.replies.map((reply, index) => (
-								<div className={'deskReply' + (reply.internal ? ' isInternal' : '')} key={index}>
+							{visible.replies.map((reply, index) => {
+								const replyClasses = [ 'deskReply' ];
+								if (reply.author.id === user.id) replyClasses.push('isOwn');
+								if (reply.internal) replyClasses.push('isInternal');
+
+								return <div className={replyClasses.join(' ')} key={index}>
 									<div className="deskReplyMeta"><Avatar name={reply.author.name} /><strong>{reply.author.name}</strong><time>{displayDate(reply.createdAt)}</time>
 										{reply.internal ? <span className="deskInternalLabel"><Icon name="common/lock" size={14} />{translate('marginDeskInternal')}</span> : null}</div>
 									<div className="deskReplyContent">
@@ -618,8 +693,8 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 										{reply.documents.map((document, idx) => <DeskDocumentLink key={document.spaceId + '/' + document.id + '/' + idx} document={document} />)}
 										</>}
 									</div>
-								</div>
-							))}
+								</div>;
+							})}
 						</section>
 					</article> : null}
 				</div>
@@ -633,12 +708,14 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 					{canReply && !creating ? <form ref={composer} className="deskComposer" onSubmit={event => {
 						event.preventDefault();
 						const target = visible.id;
-						const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
-						const transition = action ? { status: action, revision: visible.revision } : {};
+						const transition = canTransition && afterSend ? { status: afterSend, revision: visible.revision } : {};
 						if (pending || !hasDraft || (internal && !staff)) return;
+						const content = messageContent(draft.parts);
+						const error = contentError(draft.body, content.documents);
+						if (error) return setDetailError(error);
 						void mutate(async () => {
 							const { data } = await callDesk<DeskTicket>(accountId, { path: '/tickets/' + target + '/replies', method: 'POST',
-								body: { ...transition, body: draft.body, ...messageContent(draft.parts), internal } });
+								body: { ...transition, body: draft.body, ...content, internal } });
 							const remaining = { ...drafts.replies.get(target) };
 							delete remaining[mode];
 							if (remaining.note || remaining.reply) drafts.replies.set(target, remaining);
@@ -646,6 +723,7 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 							if (currentId.current === target) {
 								detailVersion.current++;
 								setTicket(data);
+								setAfterSend('');
 								setReplies(remaining);
 								setSent(value => value + 1);
 								requestAnimationFrame(() => { if (readerRef.current) readerRef.current.scrollTop = readerRef.current.scrollHeight; });
@@ -663,23 +741,22 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 								</button>
 							</div> : null}
 							<DeskBlocks ref={editor} key={visible.id + '-' + mode + '-' + sent} parts={draft.parts} disabled={pending}
-								placeholder={translate(internal ? 'marginDeskPrivateHint' : 'marginDeskReply')}
+								placeholder={translate(internal ? 'marginDeskPrivateHint' : replyHint)}
 								onChange={(parts, body) => changeDraft({ parts, body })}
 								onSubmit={() => composer.current?.requestSubmit()} />
 							<div className="deskComposerRow">
 								{attachButton}
 								{internal ? <span className="deskNoteVisibility">{translate('marginDeskInternal')}</span> : null}
 								<div className="deskComposerActions">
-									{canResolve && !internal ? hasDraft ? <>
-										<button className="button blank size28" type="submit" value="waiting_response" disabled={!draft.body.trim()}>
-											{translate('marginDeskAsk')}
-										</button>
-										<button className="button blank size28" type="submit" value="done" disabled={!draft.body.trim()}>{translate('marginDeskSendResolve')}</button>
-									</> : <button className="button blank size28" type="button" onClick={() => update({ status: 'done' })}>{translate('marginDeskResolve')}</button> : null}
-									{internal ? <button className="button black size28" type="submit" disabled={!hasDraft}>{translate('marginDeskAddNote')}</button> :
-										<button className="deskSend" type="submit" disabled={!hasDraft} title={translate('marginDeskSend')} aria-label={translate('marginDeskSend')}>
-											<Icon name="comment/send" />
-										</button>}
+									{canTransition ? <DeskSelect label={translate('marginDeskAfterSend')} value={afterSend}
+										onChange={setAfterSend} disabled={pending} options={[
+											{ id: '', name: translate('marginDeskKeepStatus') },
+											{ id: 'waiting_response', name: translate('marginDeskAsk') },
+											{ id: 'done', name: translate('marginDeskResolve') },
+										]} /> : null}
+									<button className="button black size28" type="submit" disabled={!hasDraft}>
+										{translate(internal ? 'marginDeskAddNote' : 'marginDeskSend')}
+									</button>
 								</div>
 							</div>
 						</fieldset>
