@@ -200,7 +200,7 @@ def latest_release():
     digest, filename, version = matches[0]
     installed_version = "0.2.2" if BOOTSTRAP and not (DATA / ".installed").exists() else VERSION
     if tuple(map(int, version.split("."))) <= tuple(map(int, installed_version.split("."))):
-        print("Установлена актуальная версия Margin Server", VERSION)
+        print("Установлена актуальная версия Margin Server", installed_version)
         return None
     return version, filename, digest
 
