@@ -1,3 +1,4 @@
+import { teamServer, teamProfile } from 'Lib/web/hosted';
 import { hostedInviteRoute } from 'Lib/objectLink';
 import React, { FC, useState, useRef, useEffect, useCallback } from 'react';
 import { startDailyReportSchedule } from 'Lib/dailyReport';
@@ -171,7 +172,16 @@ const App: FC = () => {
 			// process gave it to the helper on its stdin before it started serving,
 			// so it is published by the time any address exists
 			dispatcher.init(address, getGlobal('localApiSecret'));
-			Renderer.send('getInitData', tabId()).then((data: any) => {
+			Renderer.send('getInitData', tabId()).then(async (data: any) => {
+				if (teamServer) {
+					try {
+						const { profile } = await teamProfile();
+						Storage.set('accountId', profile || '');
+					} catch {
+						window.location.replace('/team/retry');
+						return;
+					};
+				};
 				U.Perf.step('boot:init-data', 'boot:init');
 				onInit(data);
 			});
@@ -494,10 +504,18 @@ const App: FC = () => {
 			}, t * 3);
 		};
 
+		const recoverProfile = () => {
+			if (teamServer) {
+				window.location.replace('/team/retry');
+				return;
+			};
+			S.Common.redirectSet(route);
+			U.Router.go('/auth/setup/init', routeParam);
+		};
+
 		const onObtainToken = (token: string) => {
 			if (!token) {
-				S.Common.redirectSet(route);
-				U.Router.go('/auth/setup/init', routeParam);
+				recoverProfile();
 				return;
 			};
 
@@ -520,8 +538,7 @@ const App: FC = () => {
 
 				if (message.error.code) {
 					console.error('[App.onInit]:', message.error.description);
-					S.Common.redirectSet(route);
-					U.Router.go('/auth/setup/init', routeParam);
+					recoverProfile();
 					return;
 				};
 
@@ -529,8 +546,7 @@ const App: FC = () => {
 
 				if (!account) {
 					console.error('[App.onInit]: Account not found');
-					S.Common.redirectSet(route);
-					U.Router.go('/auth/setup/init', routeParam);
+					recoverProfile();
 					return;
 				};
 
@@ -577,15 +593,13 @@ const App: FC = () => {
 					// Credential Manager fails), redirect to login
 					if (!phrase) {
 						console.warn('[App] Failed to retrieve phrase from keychain, redirecting to login');
-						S.Common.redirectSet(route);
-						U.Router.go('/auth/setup/init', routeParam);
+						recoverProfile();
 						return;
 					};
 
 					U.Data.createSession(phrase, '', '', (message: any) => {
 						if (message.error.code) {
-							S.Common.redirectSet(route);
-							U.Router.go('/auth/setup/init', routeParam);
+							recoverProfile();
 							return;
 						};
 
@@ -593,8 +607,7 @@ const App: FC = () => {
 					});
 				}).catch((err: any) => {
 					console.error('[App] Error retrieving phrase from keychain:', err);
-					S.Common.redirectSet(route);
-					U.Router.go('/auth/setup/init', routeParam);
+					recoverProfile();
 				});
 			};
 		});

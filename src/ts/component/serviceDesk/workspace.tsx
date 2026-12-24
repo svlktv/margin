@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Icon, Loader } from 'Component';
 import * as I from 'Interface';
+import { hostedWeb } from 'Lib/web/hosted';
 import { callDesk, noticeText } from 'Lib/serviceDesk';
 import { deskPriorities, deskStatuses, type DeskPart, type DeskNotice, type DeskPerson,
 	type DeskQueue, type DeskSummary, type DeskTicket, type DeskUser } from 'Lib/serviceDeskProtocol';
@@ -150,11 +151,65 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 	const [ cursor, setCursor ] = useState<number>(null);
 	const [ ticket, setTicket ] = useState<DeskTicket>(null);
 	const [ team, setTeam ] = useState<DeskPerson[]>([]);
+	const ticketKey = JSON.stringify([ 'desk-ticket-v1', accountId, user.id ]);
+	const readTicket = () => {
+		if (hostedWeb) {
+			try {
+				const ticket = JSON.parse(sessionStorage.getItem(ticketKey) || 'null');
+				if (Array.isArray(ticket?.parts) && [ ticket.title, ticket.description, ticket.queueId, ticket.priority ].every(value => typeof value === 'string')) {
+					return ticket as ReturnType<typeof emptyTicket>;
+				};
+			} catch {
+				// Fall back to an in-memory draft when tab storage is unavailable.
+			};
+		};
+		return emptyTicket();
+	};
 	const [ drafts ] = useState(() => {
-		const saved = sessionDrafts.get(user) || { ticket: emptyTicket(), replies: new Map<number, ReplyDrafts>() };
+		const saved = sessionDrafts.get(user) || { ticket: readTicket(), replies: new Map<number, ReplyDrafts>() };
 		sessionDrafts.set(user, saved);
 		return saved;
 	});
+	const saveTicket = (changes?: Partial<ReturnType<typeof emptyTicket>>) => {
+		drafts.ticket = changes ? { ...drafts.ticket, ...changes } : emptyTicket();
+		if (!hostedWeb) return;
+		try {
+			if (changes) sessionStorage.setItem(ticketKey, JSON.stringify(drafts.ticket));
+			else sessionStorage.removeItem(ticketKey);
+		} catch {
+			// The live draft remains available in memory.
+		};
+	};
+	// One tab, one hosted account. Never hydrate a specialist's note in an employee session.
+	const draftKey = (ticketId: number) => JSON.stringify([ 'desk-replies-v1', accountId, user.id, staff, ticketId ]);
+	const readReplies = (ticketId: number): ReplyDrafts => {
+		if (drafts.replies.has(ticketId)) return drafts.replies.get(ticketId);
+		if (!hostedWeb || !ticketId) return {};
+		try {
+			const saved: ReplyDrafts = JSON.parse(sessionStorage.getItem(draftKey(ticketId)) || '{}');
+			const restored: ReplyDrafts = {};
+			for (const key of [ 'reply', 'note' ] as const) {
+				if ((key === 'note') && !staff) continue;
+				if ((typeof saved[key]?.body === 'string') && Array.isArray(saved[key].parts)) restored[key] = saved[key];
+			};
+			drafts.replies.set(ticketId, restored);
+			return restored;
+		} catch {
+			return {};
+		};
+	};
+	const saveReplies = (ticketId: number, next: ReplyDrafts) => {
+		const hasContent = next.reply || next.note;
+		if (hasContent) drafts.replies.set(ticketId, next);
+		else drafts.replies.delete(ticketId);
+		if (!hostedWeb) return;
+		try {
+			if (hasContent) sessionStorage.setItem(draftKey(ticketId), JSON.stringify(next));
+			else sessionStorage.removeItem(draftKey(ticketId));
+		} catch {
+			// Keep the in-memory draft available when browser storage is disabled or full.
+		};
+	};
 	const [ guide, setGuide ] = useState(false);
 	const [ creating, setCreating ] = useState(false);
 	useEffect(() => {
@@ -173,7 +228,7 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 	const [ newPriority, setNewPriority ] = useState(drafts.ticket.priority);
 	const [ afterSend, setAfterSend ] = useState('');
 	const [ mode, setMode ] = useState<ReplyMode>('reply');
-	const [ replies, setReplies ] = useState<ReplyDrafts>(() => drafts.replies.get(id) || {});
+	const [ replies, setReplies ] = useState<ReplyDrafts>(() => readReplies(id));
 	const internal = mode === 'note';
 	const draft = replies[mode] || emptyDraft();
 	const [ listError, setListError ] = useState('');
@@ -283,7 +338,7 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 		setShowActivity(false);
 		setMode('reply');
 		setAfterSend('');
-		setReplies(drafts.replies.get(id) || {});
+		setReplies(readReplies(id));
 		setDetailLoading(Boolean(id));
 		readerRef.current?.scrollTo(0, 0);
 	}, [ id ]);
@@ -344,7 +399,7 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 	};
 	const changeDraft = (value: Draft) => {
 		const next = { ...drafts.replies.get(id), [mode]: value };
-		drafts.replies.set(id, next);
+		saveReplies(id, next);
 		setReplies(next);
 	};
 	const attachButton = (
@@ -605,7 +660,7 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 						void mutate(async () => {
 							const { data } = await callDesk<DeskTicket>(accountId, { path: '/tickets', method: 'POST',
 								body: { title, description, ...content, priority, queueId: newDirection || undefined } });
-							drafts.ticket = emptyTicket();
+							saveTicket();
 							selectView('all');
 							setDirection('');
 							setQuery('');
@@ -613,36 +668,36 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 							setListRevision(count => count + 1);
 						});
 					}}>
-						<textarea className="deskTitle" rows={1} name="title" defaultValue={drafts.ticket.title} aria-label={translate('marginDeskSubject')}
+						<textarea className="deskTitle" rows={1} disabled={pending} name="title" defaultValue={drafts.ticket.title} aria-label={translate('marginDeskSubject')}
 							onKeyDown={event => {
 								if ((event.key === 'Enter') && !event.nativeEvent.isComposing) {
 									event.preventDefault();
 									editor.current?.focus();
 								};
 							}}
-							onChange={event => drafts.ticket.title = event.target.value} placeholder={translate('marginDeskSubjectHint')} autoFocus maxLength={160} required />
+							onChange={event => saveTicket({ title: event.target.value })} placeholder={translate('marginDeskSubjectHint')} autoFocus maxLength={160} required />
 						<div className="deskProperties">
 							{activeQueues.length || newDirection ? <span className="deskProperty">{translate('marginDeskDirection')}
 								<DeskSelect label={translate('marginDeskDirection')} value={newDirection} disabled={pending}
 									options={[ { id: '', name: general }, ...activeQueues ]}
-									onChange={value => { drafts.ticket.queueId = value; setNewDirection(value); }}>
+									onChange={value => { saveTicket({ queueId: value }); setNewDirection(value); }}>
 									{newDirection && !activeQueues.some(item => item.id === newDirection) ? translate('marginDeskArchived') : queueName(newDirection)}
 								</DeskSelect>
 							</span> : null}
 							<span className="deskProperty">{translate('marginDeskPriority')}
 								<DeskSelect label={translate('marginDeskPriority')} value={newPriority} disabled={pending} options={priorityOptions()}
-									onChange={value => { drafts.ticket.priority = value; setNewPriority(value); }}>
+									onChange={value => { saveTicket({ priority: value }); setNewPriority(value); }}>
 									<span className={'deskPriority ' + newPriority}>{priorityName(newPriority)}</span>
 								</DeskSelect>
 							</span>
 						</div>
 						<DeskBlocks ref={editor} parts={drafts.ticket.parts} placeholder={translate('marginDeskDescriptionHint')} disabled={pending}
-							onChange={(parts, description) => Object.assign(drafts.ticket, { parts, description })} />
+							onChange={(parts, description) => saveTicket({ parts, description })} />
 						<div className="deskActions">
 							{attachButton}
 							<button className="button black size28" type="submit" disabled={pending || (!!newDirection && !activeQueues.some(item => item.id === newDirection))}>{translate('marginDeskSubmit')}</button>
 							<button type="button" className="button blank size28" disabled={pending} onClick={() => {
-								drafts.ticket = emptyTicket();
+								saveTicket();
 								if (entry === 'new') go();
 								else setCreating(false);
 								setDetailError('');
@@ -743,8 +798,7 @@ const DeskWorkspace = ({ accountId, user, unread, entry, id }: Props) => {
 								body: { ...transition, body: draft.body, ...content, internal } });
 							const remaining = { ...drafts.replies.get(target) };
 							delete remaining[mode];
-							if (remaining.note || remaining.reply) drafts.replies.set(target, remaining);
-							else drafts.replies.delete(target);
+							saveReplies(target, remaining);
 							if (currentId.current === target) {
 								detailVersion.current++;
 								setTicket(data);

@@ -1,12 +1,14 @@
-import { isCommonSpace, teamSpaces, teamPermission, createTeamSpace } from 'Lib/commonSpace';
+import { isCommonSpace, registry, publishExisting, unpublish, teamPermission, createTeamSpace } from 'Lib/commonSpace';
 import React, { forwardRef, useState, useRef, useEffect } from 'react';
 import { Title, Label, Icon, Button, Switch, Filter, Error, UpsellBanner } from 'Component';
 import Members from './share/members';
 import * as I from 'Interface';
 
-const TeamSpaces = ({ space }: { space: string }) => {
+export const TeamSpaces = ({ space }: { space?: string }) => {
 	const accountId = S.Auth.account.id;
-	const [ ids, setIds ] = useState<string[]>([]);
+	const [ data, setData ] = useState<Awaited<ReturnType<typeof registry>>>();
+	const [ role, setRole ] = useState(I.ParticipantPermissions.Reader);
+	const [ confirm, setConfirm ] = useState(false);
 	const [ name, setName ] = useState('');
 	const [ pending, setPending ] = useState(false);
 	const [ failed, setFailed ] = useState(false);
@@ -14,19 +16,19 @@ const TeamSpaces = ({ space }: { space: string }) => {
 
 	useEffect(() => {
 		let active = true;
-		teamSpaces(accountId).then(list => { if (active) setIds(list); }).catch(() => setFailed(true));
+		registry(accountId).then(list => { if (active) setData(list); }).catch(() => setFailed(true));
 		return () => { active = false; };
 	}, [ accountId ]);
 
 	useEffect(() => {
 		let active = true;
-		ids.slice(1).forEach(id => {
+		data?.managed?.filter(id => !space || (id === space)).forEach(id => {
 			teamPermission(accountId, id).then(value => {
 				if (active) setPermissions(previous => ({ ...previous, [id]: value }));
 			}).catch(() => { if (active) setFailed(true); });
 		});
 		return () => { active = false; };
-	}, [ ids ]);
+	}, [ data, space ]);
 
 	const run = async (action: () => Promise<void>) => {
 		if (pending) return;
@@ -41,15 +43,39 @@ const TeamSpaces = ({ space }: { space: string }) => {
 		};
 	};
 
-	if (!ids.includes(space)) return null;
+	if (!data?.space) return failed ? <div role="alert">{translate('marginTeamError')}</div> : null;
+	const ids = [ data.space.spaceId, ...(data.additional || []).map(item => item.spaceId) ];
+	const managed = data.managed || [];
+	const shared = ids.includes(space);
+	const canChange = space && (shared ? managed.includes(space) : (data.canPublish && U.Space.isMyOwner(space)));
+	if (space && !shared && !canChange) return null;
+
 	return <div className="marginDeskSettings teamSpaces">
-		<h2>{translate('marginTeamSpaces')}</h2>
-		<p>{translate('marginTeamDefaults')}</p>
-		{ids.map((id, index) => {
+		<h2>{translate(space ? 'marginTeamShare' : 'marginTeamSpaces')}</h2>
+		{canChange ? <div className="deskDirection">
+			<button type="button" className="button blank size28" aria-expanded={confirm} disabled={pending}
+				onClick={() => setConfirm(!confirm)}>{translate(confirm ? 'commonCancel' : shared ? 'marginTeamStop' : 'marginTeamPublish')}</button>
+		</div> : null}
+		{confirm ? <>
+			<p>{translate(shared ? 'marginTeamStopHelp' : 'marginTeamPublishHelp')}</p>
+			<div className="deskDirection">
+				{!shared ? <select aria-label={translate('marginTeamDefaultRole')} value={role} disabled={pending}
+					onChange={event => setRole(Number(event.target.value))}>
+					<option value={I.ParticipantPermissions.Reader}>{translate('marginTeamReader')}</option>
+					<option value={I.ParticipantPermissions.Writer}>{translate('marginTeamWriter')}</option>
+				</select> : null}
+				<button type="button" className="button black size28" disabled={pending} onClick={() => void run(async () => {
+					setData(await (shared ? unpublish(accountId, space) : publishExisting(accountId, space, role)));
+					setConfirm(false);
+				})}>{translate(shared ? 'marginTeamStop' : 'marginTeamConfirm')}</button>
+			</div>
+		</> : null}
+		{!space || shared ? <p>{translate('marginTeamDefaults')}</p> : null}
+		{ids.filter(id => !space || (space === id)).map(id => {
 			const title = U.Space.getSpaceviewBySpaceId(id)?.name || translate('marginCommonSpace');
 			return <div key={id} className="deskDirection">
 				<strong>{title}</strong>
-				{!index ? <span>{translate('marginTeamReader')}</span> :
+				{!managed.includes(id) ? <span>{translate(id === ids[0] ? 'marginTeamReader' : 'marginTeamShared')}</span> :
 					<select aria-label={title} disabled={pending || (permissions[id] === undefined)} value={permissions[id] ?? ''}
 						onChange={event => {
 							const role = Number(event.target.value);
@@ -64,18 +90,18 @@ const TeamSpaces = ({ space }: { space: string }) => {
 					</select>}
 			</div>;
 		})}
-		<form className="deskUserForm" onSubmit={event => {
+		{!space && data.canPublish ? <form className="deskUserForm" onSubmit={event => {
 			event.preventDefault();
 			if (!name.trim()) return;
 			void run(async () => {
-				setIds(await createTeamSpace(accountId, name.trim()));
+				setData(await createTeamSpace(accountId, name.trim()));
 				setName('');
 			});
 		}}>
 			<input required maxLength={64} value={name} disabled={pending} placeholder={translate('marginTeamName')}
 				aria-label={translate('marginTeamName')} onChange={event => setName(event.target.value)} />
 			<button type="submit" className="button black size28" disabled={!name.trim() || pending}>{translate('marginTeamCreate')}</button>
-		</form>
+		</form> : null}
 		{failed ? <div className="deskError" role="alert">{translate('marginTeamError')}</div> : null}
 	</div>;
 };

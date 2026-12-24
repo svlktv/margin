@@ -90,7 +90,7 @@ const Components: any = {
 const SKIP_CONTAINER = [ 'set', 'relation', 'archive', 'spaceDeletionAudit' ];
 
 // Tables that use a wider column when the window has room for it
-const WIDE_CONTAINER = [ 'api', 'serviceDesk' ];
+const WIDE_CONTAINER = [ 'api', 'serviceDesk', 'spaceList' ];
 
 const PageMainSettingsIndex = forwardRef<{}, I.PageComponent>((props, ref) => {
 

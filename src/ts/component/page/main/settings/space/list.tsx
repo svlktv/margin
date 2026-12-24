@@ -1,3 +1,5 @@
+import { hostedWeb, teamServer } from 'Lib/web/hosted';
+import { TeamSpaces } from './share';
 import React, { forwardRef } from 'react';
 import { Title, IconObject, ObjectName, Icon } from 'Component';
 import * as I from 'Interface';
@@ -88,6 +90,8 @@ const PageMainSettingsSpacesList = forwardRef<I.PageRef, I.PageSettingsComponent
 		<>
 			<Title text={translate('popupSettingsSpacesListTitle')} />
 
+			{teamServer ? <a href="/team/account" className="button blank size36">{translate('marginManageAccount')}</a> : null}
+			{hostedWeb ? <TeamSpaces /> : null}
 			<div className="items">
 				<div className="row isHead">
 					<div className="col colSpace">{translate('popupSettingsSpacesListSpace')}</div>

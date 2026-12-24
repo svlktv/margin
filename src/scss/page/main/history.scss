@@ -24,6 +24,11 @@
 				.name { @include text-overflow-nw; }
 			}
 
+			.historyCompare { padding: 0 16px 12px; font-size: 13px; color: var(--color-text-secondary); max-height: 38%; overflow: auto; flex-shrink: 0; }
+			.historyCompare {
+				select { display: block; width: 100%; margin: 4px 0; color: var(--color-text-primary); background: var(--color-bg-primary); border: 1px solid var(--color-shape-secondary); border-radius: 6px; padding: 6px; }
+				p { color: var(--color-text-primary); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; margin: 8px 0; }
+			}
 			> .scrollWrap { flex-grow: 1; overflow-y: auto; }
 			> .scrollWrap {
 				> .scroll { display: flex; flex-direction: column; gap: 12px 0px; padding: 0px 12px 12px 12px; }

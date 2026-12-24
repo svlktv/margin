@@ -5,11 +5,13 @@
 <p align="center"><strong>Личные заметки, проекты команды и поддержка в одном рабочем пространстве.</strong></p>
 
 <p align="center">
-  <a href="server/web/README.md"><img src="docs/margin/install.svg" alt="Установка"></a>
-  <a href="server/web/README.md#состав-команды"><img src="docs/margin/team.svg" alt="Команда"></a>
+  <a href="server/release/README.md"><img src="docs/margin/install.svg" alt="Установка"></a>
+  <a href="server/release/README.md#команда-и-документы"><img src="docs/margin/team.svg" alt="Команда"></a>
   <a href="server/service-desk/README.md"><img src="docs/margin/desk.svg" alt="Service Desk"></a>
   <a href="https://github.com/svlktv/margin/issues"><img src="docs/margin/issues.svg" alt="Обсуждение"></a>
 </p>
+
+[Скачать Margin Team](https://github.com/svlktv/margin/releases/tag/v0.2.0) · [Установить сервер и подключить сотрудников](server/release/README.md)
 
 ## День в Margin
 
@@ -30,7 +32,7 @@
   <a href="docs/margin/conversation.png"><img src="docs/margin/conversation.png" width="49%" alt="Переписка в заявке и внутренняя заметка специалиста в тёмной теме"></a>
 </p>
 
-Margin работает на вашем сервере. Его можно открыть в браузере или установить из браузера как приложение. Проект в разработке. [Экраны и сценарии](docs/margin-spec.md) · [Публикация страниц](server/publisher/README.md)
+Margin работает на вашем сервере. Откройте его в браузере или установите клиент Windows x64 на Tauri 2 и Rust. Укажите адрес команды и войдите с тем же логином и паролем. Проект в разработке. [Экраны и сценарии](docs/margin-spec.md) · [Публикация страниц](server/publisher/README.md)
 
 <details>
 <summary>Откуда исходники и что мы добавили</summary>

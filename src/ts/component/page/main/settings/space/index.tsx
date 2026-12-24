@@ -1,3 +1,5 @@
+import { hostedWeb } from 'Lib/web/hosted';
+import { TeamSpaces } from './share';
 import React, { forwardRef, useRef, useEffect, useState, MouseEvent } from 'react';
 import { Icon, Title, Label, IconObject, ObjectName, ObjectDescription, Button, Editable } from 'Component';
 import MemberCnt from 'Component/util/memberCnt';
@@ -334,6 +336,7 @@ const PageMainSettingsSpaceIndex = forwardRef<I.PageRef, I.PageSettingsComponent
 			) : ''}
 
 			<div className="sections">
+				{hostedWeb && !spaceview.isOneToOne ? <TeamSpaces key={space} space={space} /> : null}
 				{canWrite ? (
 					<>
 						<div className="section sectionSpaceManager">

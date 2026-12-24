@@ -825,7 +825,10 @@ fn router(store: App, origins: Vec<HeaderValue>) -> Router {
                 get(team::common_space).post(team::register_space),
             )
             .route("/team-directory", get(team::directory))
-            .route("/common-spaces", post(team::register_space))
+            .route(
+                "/common-spaces",
+                post(team::register_space).patch(team::unpublish),
+            )
             .route("/users", get(users))
     } else {
         Router::new()

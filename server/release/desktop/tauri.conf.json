@@ -1,0 +1,12 @@
+{
+  "productName": "Margin Team",
+  "identifier": "org.svlktv.margin.team",
+  "version": "0.2.0",
+  "build": { "frontendDist": "ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost" }
+  },
+  "bundle": { "icon": ["icons/icon.ico"], "targets": ["nsis"] }
+}

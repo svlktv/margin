@@ -1,3 +1,4 @@
+import { teamServer } from 'Lib/web/hosted';
 import React, { forwardRef, useRef, useState, useEffect, useLayoutEffect, KeyboardEvent } from 'react';
 import { Frame, Title, Label, Button, Icon, Input, Error, Header, Phrase, Footer, IconObject, QR } from 'Component';
 import * as I from 'Interface';
@@ -33,10 +34,10 @@ const PageAuthOnboard = forwardRef<I.PageRef, I.PageComponent>((props, ref) => {
 	const emailRef = useRef(null);
 	const nameRef = useRef(null);
 	const descriptionRef = useRef(null);
-	const selectedRef = useRef('');
+	const selectedRef = useRef(teamServer ? 'team' : '');
 	const shareLinkRef = useRef('');
 	const connectTimeouts = useRef<number[]>([]);
-	const [ stage, setStage ] = useState(Stage.ChannelType);
+	const [ stage, setStage ] = useState(teamServer ? Stage.Profile : Stage.ChannelType);
 	const [ phraseVisible, setPhraseVisible ] = useState(false);
 	const [ explainerPhase, setExplainerPhase ] = useState(0);
 	const [ error, setError ] = useState('');
@@ -160,6 +161,11 @@ const PageAuthOnboard = forwardRef<I.PageRef, I.PageComponent>((props, ref) => {
 
 			case Stage.Profile: {
 				saveProfile();
+				if (teamServer) {
+					nextRef.current?.setLoading(true);
+					onAuth();
+					return;
+				};
 				Animation.from(() => setStage(nextStage(stage)));
 
 				analytics.event('ClickOnboarding', { step: 'Profile' });
@@ -712,7 +718,7 @@ const PageAuthOnboard = forwardRef<I.PageRef, I.PageComponent>((props, ref) => {
 		>
 			<div className="bubbleBg" />
 
-			<Header {...props} component="authIndex" onBack={onBack} />
+			<Header {...props} component="authIndex" onBack={teamServer ? undefined : onBack} />
 
 			<Frame ref={frameRef}>
 				{title}

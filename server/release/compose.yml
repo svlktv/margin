@@ -1,0 +1,76 @@
+services:
+  web:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "${MARGIN_HTTP_BIND:-0.0.0.0:80}:80"
+      - "${MARGIN_HTTPS_BIND:-0.0.0.0:443}:443"
+    environment:
+      MARGIN_WEB_SITE: ${MARGIN_WEB_SITE}
+      MARGIN_WEB_ORIGIN: ${MARGIN_WEB_ORIGIN}
+    networks: [nodes, desk, login]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./dist-web:/srv/margin:ro
+      - tls:/data
+
+  portal:
+    image: margin-team-portal:0.2
+    restart: unless-stopped
+    networks: [login]
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp]
+    environment:
+      MARGIN_WEB_ORIGIN: ${MARGIN_WEB_ORIGIN}
+      MARGIN_DESK_TEAM_ADMIN: ${MARGIN_DESK_TEAM_ADMIN}
+    volumes:
+      - accounts:/data
+      - ./config:/config:ro
+      - status:/status:ro
+
+  runner:
+    image: margin-team-portal:0.2
+    restart: unless-stopped
+    network_mode: none
+    command: ["python", "runner.py"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp]
+    environment:
+      MARGIN_WEB_ORIGIN: ${MARGIN_WEB_ORIGIN}
+      MARGIN_ROOT: ${MARGIN_ROOT}
+    volumes:
+      - accounts:/data:ro
+      - status:/status
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${MARGIN_DOCKER}:/usr/local/bin/docker:ro
+
+  service-desk:
+    image: margin-team-desk:0.2
+    stop_signal: SIGINT
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [desk]
+    environment:
+      MARGIN_DESK_TEAM_ADMIN: ${MARGIN_DESK_TEAM_ADMIN}
+    volumes:
+      - desk-data:/data
+volumes:
+  accounts: {}
+  status: {}
+  tls: {}
+  desk-data: {}
+networks:
+  nodes:
+    external: true
+    name: margin-sync-nodes
+  desk:
+    internal: true
+  login:
+    internal: true

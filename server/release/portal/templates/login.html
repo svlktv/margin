@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru" class="bodyAuth bodyAuthLogin">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ 'Регистрация' if join else 'Вход' }} · Margin</title>
+<link rel="icon" href="/margin-icon.svg">
+<link rel="stylesheet" href="/css/style.css">
+<script src="/team/theme.js"></script>
+{% if pending %}<meta http-equiv="refresh" content="3;url=/team/start?attempt={{ attempt }}">{% endif %}
+<style>
+.pageAuthLogin.teamLogin { height:100dvh; overflow:auto; background:var(--color-bg-primary) }
+.teamLogin .header { background:var(--color-bg-primary) }
+.teamLogin .frame { width:min(100%, 480px); min-height:calc(100dvh - 104px); position:static; justify-content:center; margin:auto; padding:24px }
+.teamLogin .credentials { display:grid; gap:12px; margin:0 auto 40px; max-width:360px }
+.teamLogin .error { position:static; transform:none; margin-bottom:16px }
+.teamLogin .input { width:100%; text-align:left; background:var(--color-shape-tertiary); color:var(--color-text-primary) }
+.teamLogin .input:focus-visible { outline:2px solid var(--color-text-primary) }
+.teamLogin .button { border:none; font-family:inherit }
+.teamLogin .small { text-decoration:none }
+</style>
+</head>
+<body>
+<div class="pageAuth pageAuthLogin teamLogin">
+<div class="header authIndex">
+<div class="side left"></div>
+<div class="side center"><div class="logo">Margin</div></div>
+<div class="side right"></div>
+</div>
+<div class="frame">
+{% if pending %}
+<div class="title">Готовим рабочее место</div>
+<div class="label description">Margin откроется автоматически. Обычно это занимает несколько секунд.</div>
+<a class="small" href="/team/account">Мой аккаунт</a>
+{% elif stalled or retry %}
+<div class="title">{{ 'Подготовка занимает больше времени' if stalled else 'Не удалось открыть профиль' }}</div>
+<div class="label description">Проверьте подключение и повторите попытку. Если ошибка повторяется, обратитесь к владельцу команды.</div>
+<div class="buttons">
+<a class="button accent size48" href="/team/start">Повторить</a>
+<a class="small" href="/team/account">Мой аккаунт</a>
+</div>
+{% elif closed %}
+<div class="title">Регистрация недоступна</div>
+<div class="label description">Попросите владельца команды прислать действующую ссылку.</div>
+<a href="/team/login" class="button accent size48">Войти</a>
+{% else %}
+<form class="form" method="post" action="/team/{{ 'join' if join else 'login' }}">
+<div class="state stateInput">
+<div class="title">{{ 'Создать аккаунт' if join else 'С возвращением!' }}</div>
+<div class="label description">{{ 'Придумайте логин и пароль для входа в Margin' if join else 'Введите логин и пароль для входа в Margin' }}</div>
+{% if error %}<div role="alert" class="error">{{ error }}</div>{% endif %}
+{% if join %}<input type="hidden" name="invite" value="{{ invite }}">{% endif %}
+<div class="credentials">
+<input class="input input-text size40" aria-label="Логин" required autofocus name="login" value="{{ login }}" maxlength="56" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Логин">
+<input class="input input-password size40" aria-label="Пароль" type="password" name="password" required autocomplete="{{ 'new-password' if join else 'current-password' }}" {% if join %}minlength="12" placeholder="Пароль от 12 символов"{% else %}placeholder="Пароль"{% endif %}>
+{% if join %}<input class="input input-password size40" type="password" name="confirm" aria-label="Повторите пароль" placeholder="Повторите пароль" required autocomplete="new-password">{% endif %}
+</div>
+<div class="buttons">
+<button class="button accent size48" type="submit"><span class="txt">{{ 'Создать аккаунт' if join else 'Войти' }}</span></button>
+{% if join %}<a class="small" href="/team/login">У меня уже есть аккаунт</a>
+{% elif mode == 'open' %}<a class="small" href="/team/join">Создать аккаунт</a>
+{% elif mode == 'invite' %}<div class="label">Для регистрации откройте приглашение команды</div>{% endif %}
+</div>
+</div>
+</form>
+{% endif %}
+</div>
+</div>
+</body>
+</html>

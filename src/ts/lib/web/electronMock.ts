@@ -1,3 +1,4 @@
+import { teamServer, teamProfile } from './hosted';
 /**
  * Web-compatible mock of the Electron API for browser mode.
  * This enables running Anytype in a standard web browser without Electron.
@@ -196,8 +197,10 @@ class ElectronMock {
 		});
 
 		// Keytar handlers (credential storage)
-		handlers.set('keytarGet', (args) => this.storage.get('keytar_' + args[0]) || null);
+		handlers.set('keytarGet', (args) => teamServer ?
+			teamProfile(args[0]).then(result => result.phrase) : this.storage.get('keytar_' + args[0]) || null);
 		handlers.set('keytarSet', (args) => {
+			if (teamServer) return teamProfile(args[0], args[1]).then(() => true);
 			this.storage.set('keytar_' + args[0], args[1]);
 			return true;
 		});

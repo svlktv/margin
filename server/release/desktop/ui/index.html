@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Подключение к Margin</title>
+<style>
+:root { color-scheme:light dark }
+body { display:grid; min-height:100vh; margin:0; place-items:center; font:16px/1.5 system-ui }
+form { width:min(400px,85vw); margin-bottom:6vh }
+h1 { margin:16px 0 4px; letter-spacing:-1px; font-size:28px }
+p { margin:0 0 22px; opacity:.75 }
+input,button { display:block; box-sizing:border-box; width:100%; padding:12px; margin:6px 0 16px; border-radius:10px; font:inherit; border:1px solid GrayText }
+button { background:CanvasText; color:Canvas; border:0; font-weight:600 }
+</style>
+</head>
+<body>
+<form>
+<strong>Margin</strong>
+<h1>Подключиться к Margin</h1>
+<p>Введите адрес команды из браузера или вставьте ссылку приглашения.</p>
+<label>Адрес команды<input name="address" required autofocus spellcheck="false" autocomplete="off" placeholder="margin.example.org"></label>
+<button>Продолжить</button>
+<div role="alert"></div>
+</form>
+<script src="connect.js"></script>
+</body>
+</html>

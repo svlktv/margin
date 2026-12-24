@@ -1,11 +1,14 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { history } from './history';
 
 describe('History', () => {
 
 	beforeEach(() => {
+		vi.stubGlobal('U', { Router: { getParam: (route: string) => ({ id: route.split('/').pop() }) } });
 		history.clear();
 	});
+
+	afterEach(() => { vi.unstubAllGlobals(); });
 
 	describe('push', () => {
 		it('should add a route to the list', () => {

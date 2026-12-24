@@ -1,3 +1,4 @@
+import { teamServer } from 'Lib/web/hosted';
 import { isCommonSpace } from 'Lib/commonSpace';
 import React, { forwardRef, useRef, useEffect, useState } from 'react';
 import { Icon, IconObject, Label } from 'Component';
@@ -118,19 +119,23 @@ const SidebarPageSettingsIndex = forwardRef<{}, I.SidebarPageComponent>((props, 
 				],
 			},
 			{
+				id: 'team', name: translate('marginTeamSettings'), children: [
+					{ id: 'spaceList', iconParam: { name: 'settings/spaces' } },
+					{ id: 'serviceDesk', iconParam: { name: 'type/ticket' } },
+				],
+			},
+			{
 				id: 'vaultSettings', name: translate('popupSettingsAccountAndKeyTitle'), children: [
-					{ id: 'phrase', subPages: [ 'delete' ] },
-					withMembership ? { id: 'membership', iconParam: { name: 'settings/membership' } } : null,
+					teamServer ? null : { id: 'phrase', subPages: [ 'delete' ] },
+					!teamServer && withMembership ? { id: 'membership', iconParam: { name: 'settings/membership' } } : null,
 				],
 			},
 			{
 				id: 'dataManagement', name: translate('popupSettingsDataManagementTitle'), children: [
 					{ id: 'dataIndex', iconParam: { name: 'settings/storage' } },
-					{ id: 'spaceList', iconParam: { name: 'settings/spaces' } },
 					{ id: 'dataPublish', iconParam: { name: 'settings/sites' } },
 					{ id: 'aiApps', iconParam: { name: 'settings/aiApps' } },
 					{ id: 'api', iconParam: { name: 'settings/api' } },
-					{ id: 'serviceDesk', iconParam: { name: 'type/ticket' } },
 				],
 			},
 		].map(s => {
@@ -387,7 +392,13 @@ const SidebarPageSettingsIndex = forwardRef<{}, I.SidebarPageComponent>((props, 
 					</div>
 
 					{!isSpace ? (
-						<div className="logout" onClick={() => S.Popup.open('logout', {})}>
+						<div className="logout" onClick={() => {
+							if (teamServer) {
+								window.location.assign('/team/account');
+							} else {
+								S.Popup.open('logout', {});
+							};
+						}}>
 							<Icon name="header/logout" />
 							{translate('commonLogout')}
 						</div>

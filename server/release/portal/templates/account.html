@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ "Управление командой" if owner else "Мой аккаунт" }}{% endblock %}
+{% block nav %}<nav><a href="/">К документам</a><form method="post" action="/team/logout"><button>Выйти</button></form></nav>{% endblock %}
+{% block content %}
+<h1>{{ "Управление командой" if owner else "Мой аккаунт" }}</h1>
+<p>Вы вошли как <strong>{{ user.login }}</strong></p>
+{% if owner %}
+<section>
+<h2>Регистрация сотрудников</h2>
+<form method="post" action="/team/manage" class="row">
+<select aria-label="Регистрация" name="mode">
+{% for key, title in [('invite','По ссылке команды'),('open','Открыта для всех'),('closed','Закрыта')] %}
+<option value="{{ key }}" {% if rule.mode == key %}selected{% endif %}>{{ title }}</option>
+{% endfor %}
+</select><button class="primary" name="action" value="registration">Сохранить</button>
+</form>
+{% if rule.mode != 'closed' %}
+<p>{{ "Любой посетитель сервера" if rule.mode == "open" else "Любой получивший эту ссылку" }} сможет создать аккаунт, читать общие инструкции и отправлять заявки. Смена режима отменяет прежнюю ссылку с приглашением.</p>
+<div class="copy"><input id="link" readonly aria-label="Ссылка для регистрации" value="{{ link }}"><button type="button" id="copy">Копировать</button></div>
+{% if rule.mode == 'invite' %}
+<form method="post" action="/team/manage"><button name="action" value="rotate">Заменить ссылку</button></form>
+{% endif %}
+{% else %}<p>Войти могут только зарегистрированные сотрудники.</p>{% endif %}
+</section>
+<section>
+<h2>Пользователи · {{ people|length }}</h2>
+<p>Блокировка закрывает вход в Margin на всех устройствах. Назначить специалиста или администратора можно после создания профиля в «Настройки → Команда → Service Desk».</p>
+<label>Поиск по логину<input type="search" id="search" autocomplete="off"></label>
+{% for member in people %}
+<form class="row member" method="post" action="/team/manage" data-login="{{ member.login }}">
+<div><strong>{{ member.login }}</strong><small>{{ "Владелец" if user.login == member.login else "Заблокирован" if not member.enabled else "Профиль создан" if member.profile else "Первый вход" }}</small></div>
+{% if member.login != user.login %}
+<input type="hidden" name="login" value="{{ member.login }}">
+<button name="action" value="{{ 'block' if member.enabled else 'allow' }}">{{ "Заблокировать" if member.enabled else "Разблокировать" }}</button>
+{% endif %}
+</form>
+{% endfor %}
+</section>
+<script src="/team/admin.js"></script>
+{% endif %}
+<section id="password">
+<h2>Изменить пароль</h2>
+<p>После смены пароля на остальных устройствах потребуется войти снова.</p>
+{% if request.args.password == 'changed' %}<p role="status">Пароль изменён.</p>
+{% elif request.args.password == 'invalid' %}<p class="error" role="alert">Проверьте текущий пароль.</p>
+{% elif request.args.password == 'mismatch' %}<p class="error" role="alert">Нужно не менее 12 символов. Проверьте оба поля нового пароля.</p>{% endif %}
+<form method="post" action="/team/password">
+<input hidden name="login" value="{{ user.login }}" autocomplete="username">
+<label>Текущий пароль<input type="password" name="current" required autocomplete="current-password"></label>
+<label>Новый пароль<input type="password" name="password" minlength="12" required autocomplete="new-password" placeholder="От 12 символов"></label>
+<label>Повторите новый пароль<input type="password" name="confirm" minlength="12" required autocomplete="new-password"></label>
+<button class="primary">Изменить пароль</button>
+</form>
+</section>
+{% endblock %}

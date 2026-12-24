@@ -315,17 +315,83 @@ pub(super) async fn directory(State(store): State<App>, headers: HeaderMap) -> J
     .map_err(Fault::database)?
 }
 
-pub(super) async fn common_space(State(store): State<App>, headers: HeaderMap) -> JsonResult {
+fn publisher(data: &Data, login: &str, profile: &str, owner: &Option<String>) -> bool {
+    owner.as_deref() == Some(login)
+        || data.accounts.values().any(|a| {
+            a.login.as_deref() == Some(login)
+                && a.profile.as_deref() == Some(profile)
+                && a.user.active
+                && a.user.role.staff()
+        })
+}
+
+fn published_by(data: &Data, id: &str, owner: &Option<String>) -> Option<String> {
+    data.space_publishers.get(id).or(owner.as_ref()).cloned()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Unpublish {
+    space_id: String,
+    invite_cid: String,
+}
+
+pub(super) async fn unpublish(
+    State(store): State<App>,
+    headers: HeaderMap,
+    Json(input): Json<Unpublish>,
+) -> JsonResult {
     let Identity::Member { login, .. } = Identity::from_headers(&store, &headers)? else {
         return Err(Fault::forbidden());
     };
     tokio::task::spawn_blocking(move || {
+        store.write(|data| {
+            let id = &input.space_id;
+            if published_by(data, id, &store.team_admin).as_ref() != Some(&login) {
+                return Err(Fault::forbidden());
+            }
+            if data
+                .additional_spaces
+                .get(id)
+                .is_none_or(|item| item.invite_cid != input.invite_cid)
+            {
+                return Err(Fault::conflict());
+            }
+            data.additional_spaces.remove(id);
+            data.space_publishers.remove(id);
+            if data.library_space_id.as_ref() == Some(id) {
+                data.library_space_id = data.common_space.as_ref().map(|v| v.space_id.clone());
+            }
+            ok(json!(true))
+        })
+    })
+    .await
+    .map_err(Fault::database)?
+}
+
+pub(super) async fn common_space(State(store): State<App>, headers: HeaderMap) -> JsonResult {
+    let Identity::Member { login, profile } = Identity::from_headers(&store, &headers)? else {
+        return Err(Fault::forbidden());
+    };
+    tokio::task::spawn_blocking(move || {
         store.read_owned(|data| {
-            ok(json!({
+            let mut result = json!({
                 "owner": store.team_admin.as_ref() == Some(&login),
                 "space": data.common_space,
                 "additional": data.additional_spaces.values().collect::<Vec<_>>()
-            }))
+            });
+            if publisher(&data, &login, &profile, &store.team_admin) {
+                result["canPublish"] = json!(true);
+            }
+            let managed: Vec<_> = data
+                .additional_spaces
+                .keys()
+                .filter(|id| published_by(&data, id, &store.team_admin).as_ref() == Some(&login))
+                .collect();
+            if !managed.is_empty() {
+                result["managed"] = json!(managed);
+            }
+            ok(result)
         })
     })
     .await
@@ -338,10 +404,10 @@ pub(super) async fn register_space(
     uri: axum::extract::OriginalUri,
     Json(input): Json<CommonSpace>,
 ) -> JsonResult {
-    let Identity::Member { login, .. } = Identity::from_headers(&store, &headers)? else {
+    let Identity::Member { login, profile } = Identity::from_headers(&store, &headers)? else {
         return Err(Fault::forbidden());
     };
-    if store.team_admin.as_ref() != Some(&login) {
+    if !uri.path().ends_with("/common-spaces") && store.team_admin.as_ref() != Some(&login) {
         return Err(Fault::forbidden());
     }
     if !document_key(&input.space_id)
@@ -353,6 +419,13 @@ pub(super) async fn register_space(
     tokio::task::spawn_blocking(move || {
         store.write(|data| {
             if uri.path().ends_with("/common-spaces") {
+                if !publisher(data, &login, &profile, &store.team_admin)
+                    || (data.additional_spaces.contains_key(&input.space_id)
+                        && published_by(data, &input.space_id, &store.team_admin).as_ref()
+                            != Some(&login))
+                {
+                    return Err(Fault::forbidden());
+                }
                 if data
                     .common_space
                     .as_ref()
@@ -360,6 +433,7 @@ pub(super) async fn register_space(
                 {
                     return Err(Fault::conflict());
                 }
+                data.space_publishers.insert(input.space_id.clone(), login);
                 data.additional_spaces.insert(input.space_id.clone(), input);
                 return ok(json!(true));
             }

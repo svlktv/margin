@@ -1,0 +1,17 @@
+[package]
+name = "margin-team"
+version = "0.2.0"
+edition = "2024"
+publish = false
+
+[build-dependencies]
+tauri-build = "2.8"
+
+[dependencies]
+tauri = { version = "2.13", features = ["custom-protocol"] }
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json"] }
+serde_json = "1"
+
+[profile.release]
+strip = true
+opt-level = "s"

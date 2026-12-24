@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Вход{% endblock %} · Margin</title>
+<link rel="icon" href="/margin-icon.svg">
+<style>
+:root { color-scheme:light dark; --paper:#fff; --ink:#202126; --sub:#686b72; --edge:#e5e5e7; --tint:#f6f6f7; --error:#ad392e }
+@media(prefers-color-scheme:dark) { :root { --paper:#202023; --ink:#f0f0f3; --sub:#b1b1b9; --edge:#434349; --tint:#2b2b30; --error:#ffad9e } }
+* { box-sizing:border-box }
+body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.5 system-ui,sans-serif }
+main { width:min(400px,100%); padding:clamp(28px,11vh,128px) 22px 44px; margin:auto }
+main.wide { width:min(780px,100%); padding-top:38px }
+header, .row, nav { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+header { font-size:18px; letter-spacing:-.4px; font-weight:650; justify-content:flex-start; margin-bottom:36px }
+header img { width:32px; height:32px }
+nav { margin-left:auto }
+nav a, nav button { font-size:14px; font-weight:500 }
+h1 { font-size:28px; line-height:1.17; letter-spacing:-1px; margin:0 0 24px }
+h2 { font-size:18px; margin:0 0 8px }
+section { margin:30px 0 }
+p, small { color:var(--sub); margin:6px 0 16px }
+a { color:inherit; text-underline-offset:3px }
+label { display:block; font-size:14px; font-weight:550; margin-bottom:16px }
+input, button, select { font:inherit; border-radius:9px; background:var(--paper); color:inherit; padding:10px 12px; border:1px solid var(--edge); max-width:100% }
+input { width:100%; margin-top:6px; font-weight:400; font-size:16px }
+button { cursor:pointer; font-weight:550; padding:8px 14px }
+button:hover { background:var(--tint) }
+button.primary { background:var(--ink); color:var(--paper); border-color:transparent }
+.primary:hover { opacity:.85 }
+.full { width:100%; padding:11px 12px; margin:6px 0 18px }
+.row { padding:12px 0; border-bottom:1px solid var(--edge); overflow-wrap:anywhere }
+.row > div { min-width:0; flex:1 }
+.row small { display:block; margin:0 }
+.error { color:var(--error) }
+.copy { display:flex; gap:8px; margin:12px 0 }
+.copy input { margin:0; font-size:14px; background:var(--tint); min-width:0 }
+</style>
+{% block head %}{% endblock %}
+</head>
+<body>
+<main class="{% if user %}wide{% endif %}">
+<header><img src="/margin-icon.svg" alt="">Margin{% block nav %}{% endblock %}</header>
+{% block content %}{% endblock %}
+</main>
+</body>
+</html>

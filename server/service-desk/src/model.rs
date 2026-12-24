@@ -247,6 +247,8 @@ pub struct Data {
     #[serde(default)]
     pub queues: BTreeMap<String, super::queues::Queue>,
     #[serde(default)]
+    pub space_publishers: BTreeMap<String, String>,
+    #[serde(default)]
     pub additional_spaces: BTreeMap<String, super::team::CommonSpace>,
     #[serde(default)]
     pub common_space: Option<super::team::CommonSpace>,

@@ -240,6 +240,7 @@ class DetailStore {
 			};
 			if (keys.has('name')) {
 				keys.add('pluralName');
+				keys.add('uniqueKey');
 			};
 			if (keys.has('layout')) {
 				keys.add('resolvedLayout');
@@ -460,6 +461,17 @@ class DetailStore {
 		object.layoutAlign = Number(object.layoutAlign) || I.BlockHAlign.Left;
 		object.layoutWidth = Number(object.layoutWidth) || 0;
 		object.pluralName = Relation.getStringValue(object.pluralName);
+
+		// Only translate Heart's factory labels. Custom names and stored details stay user-owned.
+		if (S.Common.interfaceLang === 'ru-RU') {
+			const key = object.uniqueKey.replace(/^ot-/, '');
+			const builtin = [ 'page', 'task', 'collection', 'note', 'bookmark', 'template', 'file', 'image', 'project', 'contact', 'set' ];
+			if (builtin.includes(key)) {
+				const name = key.charAt(0).toUpperCase() + key.slice(1);
+				if (object.name === name) object.name = translate('marginType' + name);
+				if (object.pluralName === name + 's') object.pluralName = translate('marginType' + name + 's');
+			};
+		};
 		object.headerRelationsLayout = Number(object.headerRelationsLayout) || I.FeaturedRelationLayout.Inline;
 		object.orderId = Relation.getStringValue(object.orderId);
 

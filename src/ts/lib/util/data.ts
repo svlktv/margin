@@ -1,3 +1,4 @@
+import { teamServer, teamProfile } from 'Lib/web/hosted';
 import * as Sentry from '@sentry/browser';
 import { reaction, IReactionDisposer } from 'mobx';
 import object from './object';
@@ -1278,12 +1279,20 @@ class UtilData {
 						return;
 					};
 
-					C.AccountCreate('', '', dataPath, U.Common.rand(1, J.Constant.count.icon), mode, path, preferYamux, (message) => {
+					C.AccountCreate('', '', dataPath, U.Common.rand(1, J.Constant.count.icon), mode, path, preferYamux, async (message) => {
 						if (message.error.code) {
 							onError(message.error.description);
 							return;
 						};
 
+						if (teamServer) {
+							try {
+								await teamProfile(message.account.id, phrase);
+							} catch {
+								onError(translate('marginProfileFailed'));
+								return;
+							};
+						};
 						S.Auth.accountSet(message.account);
 						S.Common.configSet(message.account.config, false);
 						S.Common.gridTitleClickSet(true);
@@ -1292,7 +1301,7 @@ class UtilData {
 
 						this.onInfo(message.account.info);
 
-						Renderer.send('keytarSet', message.account.id, phrase);
+						if (!teamServer) Renderer.send('keytarSet', message.account.id, phrase);
 						Renderer.send('closeOtherWindows');
 						analytics.event('CreateAccount', { middleTime: message.middleTime });
 

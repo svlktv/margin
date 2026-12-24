@@ -727,6 +727,9 @@ class RecordStore {
 		};
 
 		const object = S.Detail.get(U.Subscription.spaceSubId(J.Constant.subId.relation), id, J.Relation.relation, true);
+		if ((S.Common.interfaceLang === 'ru-RU') && (object.name === 'Tag') && (object.format === I.RelationType.MultiSelect)) {
+			return { ...object, name: translate('marginTypeTag') };
+		};
 		return object._empty_ ? null : object;
 	};
 

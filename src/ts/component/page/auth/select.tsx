@@ -1,3 +1,4 @@
+import { teamServer } from 'Lib/web/hosted';
 import React, { forwardRef, useRef, useEffect, useState } from 'react';
 import { Frame, Button, Header, Footer, Error, Label } from 'Component';
 import * as I from 'Interface';
@@ -84,11 +85,11 @@ const PageAuthSelect = forwardRef<I.PageRef, I.PageComponent>((props, ref) => {
 
 				<div className="buttons">
 					<div className="animation">
-						<Button ref={registerRef} text={translate('authSelectSignup')} color="accent" size={48} onClick={onRegister} />
+						<Button ref={registerRef} text={translate(teamServer ? 'marginSetupProfile' : 'authSelectSignup')} color="accent" size={48} onClick={onRegister} />
 					</div>
-					<div className="animation">
+					{!teamServer ? <div className="animation">
 						<Button text={translate('authSelectLogin')} color="blank" size={48} onClick={onLogin} />
-					</div>
+					</div> : null}
 				</div>
 
 				<Error text={error} />

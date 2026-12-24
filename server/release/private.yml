@@ -1,0 +1,24 @@
+# Heart reaches the six sync nodes via Docker DNS. Databases stay on the default network.
+networks:
+  nodes:
+    name: margin-sync-nodes
+x-node: &node
+  networks: [default, nodes]
+  ports: !reset []
+services:
+  s3-guard:
+    image: margin-sync-init:0.2
+  any-sync-init:
+    image: margin-sync-init:0.2
+  mongo-1:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  any-sync-coordinator: *node
+  any-sync-consensusnode: *node
+  any-sync-node-1: *node
+  any-sync-node-2: *node
+  any-sync-node-3: *node
+  any-sync-filenode: *node
+  netcheck:
+    pull_policy: missing

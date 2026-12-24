@@ -22,6 +22,11 @@ const HistoryRight = forwardRef<Ref, Props>((props, ref) => {
 
 	const [ versions, setVersions ] = useState<I.HistoryVersion[]>([]);
 	const [ version, setVersion ] = useState<I.HistoryVersion>(null);
+	const [ restoring, setRestoring ] = useState(false);
+	const [ baseline, setBaseline ] = useState('');
+	const [ comparison, setComparison ] = useState('');
+	const [ removedText, setRemovedText ] = useState<string[]>([]);
+	const requestRef = useRef(0);
 	const [ isLoading, setIsLoading ] = useState(false);
 	const { rootId, isPopup, renderDiff } = props;
 	const { timeFormat, showRelativeDates } = S.Common;
@@ -68,11 +73,20 @@ const HistoryRight = forwardRef<Ref, Props>((props, ref) => {
 
 		const object = S.Detail.get(rootId, rootId, []);
 
-		if (!version) {
+		if (!version || restoring || isLoading) {
 			return;
 		};
 
-		C.HistorySetVersion(rootId, version.id, () => {
+		setRestoring(true);
+		C.HistorySetVersion(rootId, version.id, message => {
+			setRestoring(false);
+			if (message.error.code) {
+				S.Popup.open('confirm', { data: {
+					title: translate('marginRestoreFailed'), text: translate('marginRestoreRetry'),
+					textConfirm: translate('commonOkay'), canCancel: false,
+				} });
+				return;
+			};
 			U.Object.openEvent(e, object);
 			analytics.event('RestoreFromHistory');
 		});
@@ -234,36 +248,17 @@ const HistoryRight = forwardRef<Ref, Props>((props, ref) => {
 	};
 
 	const loadVersion = (id: string) => {
+		const request = ++requestRef.current;
 		C.HistoryShowVersion(rootId, id, (message: any) => {
-			if (!U.Common.checkErrorOnOpen(rootId, message.error.code)) {
-				return;
-			};
+			if ((request !== requestRef.current) || !U.Common.checkErrorOnOpen(rootId, message.error.code)) return;
+			if (message.error.code || !message.version) return;
 
-			if (!message.error.code) {
-				dispatcher.onObjectView(rootId, '', message.objectView, false);
-				setVersion(message.version);
-				props.setVersion(message.version);
-			};
-
+			dispatcher.onObjectView(rootId, '', message.objectView, false);
+			setBaseline('');
+			setVersion(message.version);
+			props.setVersion(message.version);
 			U.Dom.eventDispatch(window, 'resize');
 			analytics.event('ScreenHistoryVersion');
-		});
-	};
-
-	const loadDiff = (id: string) => {
-		const previousId = getPreviousVersionId(id);
-
-		C.HistoryDiffVersions(rootId, S.Common.space, id, previousId, (message: any) => {
-			const { events } = message;
-
-			C.HistoryShowVersion(rootId, previousId, (message: any) => {
-				if (!message.error.code) {
-					dispatcher.onObjectView(rootId, previousId, message.objectView, false);
-				};
-
-				renderDiff(previousId, events);
-				S.Common.diffSet(events);
-			});
 		});
 	};
 
@@ -303,21 +298,10 @@ const HistoryRight = forwardRef<Ref, Props>((props, ref) => {
 		};
 	};
 
-	const getPreviousVersionId = (id: string): string => {
-		if (!versions.length) {
-			return '';
-		};
+	const selected = versions.findIndex(item => item.id === version?.id);
+	const older = selected < 0 ? [] : versions.slice(selected + 1);
+	const previousId = baseline || older[0]?.id;
 
-		const idx = versions.findIndex(it => it.id == id);
-
-		if (idx >= (versions.length - 1)) {
-			return '';
-		};
-
-		const prev = versions[idx + 1];
-		return prev ? prev.id : '';
-	};
-	
 	const groupData = () => {
 		const groups: any[] = [];
 		const groupByAuthor = [];
@@ -401,14 +385,14 @@ const HistoryRight = forwardRef<Ref, Props>((props, ref) => {
 	};
 
 	const getGroupId = (time: number) => {
-		return U.Date.date('M d, Y', time);
+		return U.Date.date(S.Common.interfaceLang === 'ru-RU' ? 'd.m.Y' : 'M d, Y', time);
 	};
 
 	const groups = groupData();
 
 	const Section = (item: any) => {
 		const y = U.Date.date('Y', item.time);
-		const format = y == year ? 'M d' : 'M d, Y';
+		const format = S.Common.interfaceLang === 'ru-RU' ? 'd.m.Y' : y == year ? 'M d' : 'M d, Y';
 		const day = showRelativeDates ? U.Date.dayString(item.time) : null;
 		const date = day ? day : U.Date.date(format, item.time);
 		const authors = U.Common.arrayUnique(item.list.map(it => it.authorId)).slice(0, LIMIT_AUTHORS);
@@ -452,7 +436,7 @@ const HistoryRight = forwardRef<Ref, Props>((props, ref) => {
 			<div id={`item-${item.id}`} className="child">
 				<div className="info" onClick={e => loadVersion(item.id)}>
 					{icon}
-					<div className="date">{U.Date.timeWithFormat(timeFormat, item.time, true)}</div>
+					<div className="date">{U.Date.timeWithFormat(S.Common.interfaceLang === 'ru-RU' ? I.TimeFormat.H24 : timeFormat, item.time, true)}</div>
 				</div>
 
 				{withChildren ? (
@@ -474,7 +458,7 @@ const HistoryRight = forwardRef<Ref, Props>((props, ref) => {
 				className="item" 
 			>
 				<div className="info" onClick={e => loadVersion(item.id)}>
-					<div className="date">{U.Date.timeWithFormat(timeFormat, item.time)}</div>
+					<div className="date">{U.Date.timeWithFormat(S.Common.interfaceLang === 'ru-RU' ? I.TimeFormat.H24 : timeFormat, item.time)}</div>
 
 					{author ? (
 						<div className="author">
@@ -495,6 +479,7 @@ const HistoryRight = forwardRef<Ref, Props>((props, ref) => {
 
 	useEffect(() => {
 		loadList('');
+		return () => { requestRef.current++; };
 	}, []);
 
 	useEffect(() => {
@@ -502,10 +487,45 @@ const HistoryRight = forwardRef<Ref, Props>((props, ref) => {
 	});
 
 	useEffect(() => {
-		if (version) {
-			loadDiff(version.id);
+		let active = true;
+		setComparison('');
+		setRemovedText([]);
+		S.Common.diffSet([]);
+		renderDiff('', []);
+		if (!version || !previousId || (previousId === 'off')) return;
+
+		const context = [ rootId, previousId ].join('-');
+		const fail = () => setComparison(translate('marginCompareError'));
+		C.HistoryDiffVersions(rootId, S.Common.space, version.id, previousId, (response: any) => {
+			if (!active) return;
+			if (response.error.code) return fail();
+			const events: I.Diff[] = response.events;
+			C.HistoryShowVersion(rootId, previousId, (message: any) => {
+				if (!active) return;
+				if (message.error.code) return fail();
+				dispatcher.onObjectView(rootId, previousId, message.objectView, false);
+				renderDiff(previousId, events);
+				S.Common.diffSet(events);
+				setComparison(events.length ? translate('marginChanges') + ' · ' + events.length : translate('marginNoChanges'));
+
+				const before = new Set<string>();
+				for (const { type, data } of events) {
+					if ((type === 'BlockSetText') && (data.text != null)) before.add(data.id);
+					if (type === 'BlockSetChildrenIds') {
+						for (const id of S.Block.getChildrenIds(context, data.id)) {
+							if (!data.childrenIds.includes(id)) before.add(id);
+						};
+					};
+				};
+				setRemovedText(Array.from(before).map(id => S.Block.getLeaf(context, id)?.getText()).filter(Boolean));
+			});
+		});
+		return () => {
+			active = false;
+			S.Block.clear(context);
+			S.Detail.clear(context);
 		};
-	}, [ version ]);
+	}, [ version, previousId ]);
 
 	useImperativeHandle(ref, () => ({
 		getNode: () => nodeRef.current,
@@ -522,6 +542,25 @@ const HistoryRight = forwardRef<Ref, Props>((props, ref) => {
 				<Icon name="common/close" withBackground={true} onClick={onClose} />
 			</div>
 
+			{older.length ? <div className="historyCompare">
+				<label>
+					{translate('marginCompare')}
+					<select value={baseline} onChange={event => setBaseline(event.target.value)}>
+						<option value="">{translate('marginPrevious')}</option>
+						<option value="off">{translate('marginCompareOff')}</option>
+						{older.map((item, index) =>
+							<option key={item.id} value={item.id}>
+								{U.Date.date('d.m.Y', item.time)} · {U.Date.timeWithFormat(S.Common.interfaceLang === 'ru-RU' ? I.TimeFormat.H24 : timeFormat, item.time, true)} · #{versions.length - selected - index - 1}
+							</option>
+						)}
+					</select>
+				</label>
+				{removedText.length ? <details key={previousId}>
+					<summary>{comparison} · {translate('marginBefore')}</summary>
+					{removedText.map((text, i) => <p key={i}>{text}</p>)}
+				</details> : <span role="status">{comparison}</span>}
+			</div> : null}
+
 			<div 
 				ref={scrollRef} 
 				className="scrollWrap" 
@@ -535,7 +574,7 @@ const HistoryRight = forwardRef<Ref, Props>((props, ref) => {
 			{showButtons() ? (
 				<div className="buttons">
 					<Button text={translate('commonCancel')} onClick={onClose} />
-					<Button text={translate('pageMainHistoryRestore')} className={!canWrite ? 'disabled' : ''} onClick={onRestore} />
+					<Button text={translate('pageMainHistoryRestore')} className={!canWrite || restoring || isLoading ? 'disabled' : ''} onClick={onRestore} />
 				</div>
 			) : ''}
 		</div>

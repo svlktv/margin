@@ -1,3 +1,4 @@
+import { teamServer } from 'Lib/web/hosted';
 import React, { forwardRef, useEffect, useRef } from 'react';
 import { IconObject, Input, Title, Icon, Label, Button } from 'Component';
 import * as I from 'Interface';
@@ -47,6 +48,9 @@ const PageMainSettingsAccount = forwardRef<I.PageRef, I.PageSettingsComponent>((
 
 	return (
 		<div className="sections">
+			{teamServer ? <div className="section">
+				<Button text={translate('marginPassword')} color="blank" onClick={() => window.location.assign('/team/account#password')} />
+			</div> : null}
 			<div className="section top">
 				<div className="iconWrapper">
 					<IconObject

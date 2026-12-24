@@ -1,3 +1,4 @@
+import { teamServer } from 'Lib/web/hosted';
 import React, { useEffect, useState } from 'react';
 import { Title } from 'Component';
 import { hostedWeb } from 'Lib/web/hosted';
@@ -69,6 +70,7 @@ const DeskUsers = ({ accountId, currentUser }: { accountId: string; currentUser:
 	const filtered = users.filter(user => [ user.name, user.login ].some(value => value?.toLowerCase().includes(search.trim().toLowerCase())))
 		.sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
 	const [ library, setLibrary ] = useState(currentUser.librarySpaceId || '');
+	const [ section, setSection ] = useState('marginDeskUsers');
 	const spaces = deskSpaces().filter(space => space.isShared && !space.isOneToOne);
 	const [ name, setName ] = useState('');
 	const [ role, setRole ] = useState<DeskRole>('employee');
@@ -113,84 +115,96 @@ const DeskUsers = ({ accountId, currentUser }: { accountId: string; currentUser:
 
 	return (
 		<div className="marginDeskUsers">
-			<Directions accountId={accountId} users={users} />
-			<h2>{translate('marginDeskLibrary')}</h2>
-			<p>{translate('marginDeskLibraryHint')}</p>
-			<div className="deskUserForm">
-				<select aria-label={translate('marginDeskLibrary')} value={library} disabled={pending}
-					onChange={event => {
-						const spaceId = event.target.value;
-						void run(async () => {
-							await callDesk(accountId, { path: '/library', method: 'PATCH', body: { spaceId: spaceId || null } });
-							setLibrary(spaceId);
-						});
-					}}>
-					<option value="">{translate('marginDeskSharedSpaces')}</option>
-					{library && !spaces.some(space => space.targetSpaceId === library) ?
-						<option disabled value={library}>{translate('marginDeskDocumentUnavailable')}</option> : null}
-					{spaces.map(space => <option key={space.targetSpaceId} value={space.targetSpaceId}>{space.name}</option>)}
-				</select>
-			</div>
-			<h2>{translate('marginDeskUsers')}</h2>
-			<details><summary>{translate('marginDeskRole')}</summary><p>{translate('marginDeskRolesHelp')}</p></details>
-			{hostedWeb ? <p>{translate('marginDeskTeamHint')}</p> : <form className="deskUserForm" onSubmit={event => {
-				event.preventDefault();
-				void run(async () => {
-					const { data } = await callDesk<DeskAccess>(accountId, { path: '/users', method: 'POST', body: { name, role } });
-					setUsers(list => [ ...list, data.user ]);
-					setAccess(data);
-					setName('');
-					setRole('employee');
-				});
-			}}>
-				<input disabled={pending} required maxLength={100} value={name} onChange={event => setName(event.target.value)} placeholder={translate('marginDeskName')} aria-label={translate('marginDeskName')} />
-				<select disabled={pending} value={role} onChange={event => setRole(event.target.value as DeskRole)} aria-label={translate('marginDeskRole')}>
-					{deskRoles.map(value => <option key={value} value={value}>{translate('marginDeskRole_' + value)}</option>)}
-				</select>
-				<button className="button black size32" type="submit" disabled={pending || !!access || !name.trim()}>{translate('marginDeskCreateUser')}</button>
-			</form>}
 			{error ? <div role="alert" className="deskError">{error}</div> : null}
-			{access ? <div className="deskIssuedKey" role="status">
-				<strong>{access.user.name}</strong>
-				<p>{translate('marginDeskShareKey')}</p>
-				<input readOnly value={access.key} aria-label={translate('marginDeskAccessKey')} onFocus={event => event.currentTarget.select()} />
-				<button type="button" className="button blank size28" onClick={() => U.Common.copyToast(translate('marginDeskAccessKey'), access.key)}>{translate('commonCopy')}</button>
-				<button type="button" className="button blank size28" onClick={() => setAccess(null)}>{translate('marginDeskKeySaved')}</button>
-			</div> : null}
-			<div className="deskUserForm">
-				<input type="search" value={search} onChange={event => setSearch(event.target.value)}
-					aria-label={translate('commonSearch')} placeholder={translate('commonSearch')} />
+			<div className="deskSections">
+				{[ 'marginDeskUsers', 'marginDeskDirections', 'marginDeskLibrary' ].map(key =>
+					<button key={key} type="button" aria-pressed={section === key} onClick={() => setSection(key)}>{translate(key)}</button>
+				)}
 			</div>
-			<div className="deskUserList">
-				<div className="deskUserHead">
-					<span>{translate('marginDeskName')}</span>
-					<span>{translate('marginDeskRole')}</span>
-					<span>{translate('marginDeskActive')}</span>
+			<div hidden={section !== 'marginDeskDirections'}>
+				<Directions accountId={accountId} users={users} />
+			</div>
+			<div hidden={section !== 'marginDeskLibrary'}>
+				<h2>{translate('marginDeskLibrary')}</h2>
+				<p>{translate('marginDeskLibraryHint')}</p>
+				<div className="deskUserForm">
+					<select aria-label={translate('marginDeskLibrary')} value={library} disabled={pending}
+						onChange={event => {
+							const spaceId = event.target.value;
+							void run(async () => {
+								await callDesk(accountId, { path: '/library', method: 'PATCH', body: { spaceId: spaceId || null } });
+								setLibrary(spaceId);
+							});
+						}}>
+						<option value="">{translate('marginDeskSharedSpaces')}</option>
+						{library && !spaces.some(space => space.targetSpaceId === library) ?
+							<option disabled value={library}>{translate('marginDeskDocumentUnavailable')}</option> : null}
+						{spaces.map(space => <option key={space.targetSpaceId} value={space.targetSpaceId}>{space.name}</option>)}
+					</select>
 				</div>
-				{filtered.map(user => (
-					<div key={user.id} className="deskUser">
-						<div className="deskIdentity">
-							<strong>{user.name}{user.id === currentUser.id ? ' · ' + translate('marginDeskYou') : ''}</strong>
-							{user.login && (user.login !== user.name) ? <small>{user.login}</small> : null}
-						</div>
-						<select aria-label={user.name + ' · ' + translate('marginDeskRole')} value={user.role} disabled={pending || user.id === currentUser.id}
-							onChange={event => void change(user, { role: event.target.value as DeskRole })}>
-							{deskRoles.map(value => <option key={value} value={value}>{translate('marginDeskRole_' + value)}</option>)}
-						</select>
-						<button className="deskToggle" type="button" role="switch" aria-checked={user.active} disabled={pending || (user.id === currentUser.id)}
-							aria-label={user.name + ' · ' + translate('marginDeskActive')} title={translate('marginDeskActive')}
-							onClick={() => change(user, { active: !user.active })} />
-						{!hostedWeb ? <button type="button" className="button blank size28" disabled={pending || !!access || !user.active || user.id === currentUser.id}
-							onClick={() => S.Popup.open('confirm', { data: {
-								title: translate('marginDeskNewKey') + ' · ' + user.name, text: translate('marginDeskReplaceKeyHint'),
-								textConfirm: translate('marginDeskNewKey'), textCancel: translate('commonCancel'),
-								onConfirm: () => void run(async () => {
-									const { data } = await callDesk<DeskAccess>(accountId, { path: '/users/' + user.id + '/access-key', method: 'POST' });
-									setAccess(data);
-								}),
-							} })}>{translate('marginDeskNewKey')}</button> : null}
+			</div>
+			<div hidden={section !== 'marginDeskUsers'}>
+				<h2>{translate('marginDeskUsers')}</h2>
+				{teamServer ? <a href="/team/account">{translate('marginManageAccount')}</a> : null}
+				<details><summary>{translate('marginDeskRole')}</summary><p>{translate('marginDeskRolesHelp')}</p></details>
+				{hostedWeb ? <p>{translate('marginDeskTeamHint')}</p> : <form className="deskUserForm" onSubmit={event => {
+					event.preventDefault();
+					void run(async () => {
+						const { data } = await callDesk<DeskAccess>(accountId, { path: '/users', method: 'POST', body: { name, role } });
+						setUsers(list => [ ...list, data.user ]);
+						setAccess(data);
+						setName('');
+						setRole('employee');
+					});
+				}}>
+					<input disabled={pending} required maxLength={100} value={name} onChange={event => setName(event.target.value)} placeholder={translate('marginDeskName')} aria-label={translate('marginDeskName')} />
+					<select disabled={pending} value={role} onChange={event => setRole(event.target.value as DeskRole)} aria-label={translate('marginDeskRole')}>
+						{deskRoles.map(value => <option key={value} value={value}>{translate('marginDeskRole_' + value)}</option>)}
+					</select>
+					<button className="button black size32" type="submit" disabled={pending || !!access || !name.trim()}>{translate('marginDeskCreateUser')}</button>
+				</form>}
+				{access ? <div className="deskIssuedKey" role="status">
+					<strong>{access.user.name}</strong>
+					<p>{translate('marginDeskShareKey')}</p>
+					<input readOnly value={access.key} aria-label={translate('marginDeskAccessKey')} onFocus={event => event.currentTarget.select()} />
+					<button type="button" className="button blank size28" onClick={() => U.Common.copyToast(translate('marginDeskAccessKey'), access.key)}>{translate('commonCopy')}</button>
+					<button type="button" className="button blank size28" onClick={() => setAccess(null)}>{translate('marginDeskKeySaved')}</button>
+				</div> : null}
+				<div className="deskUserForm">
+					<input type="search" value={search} onChange={event => setSearch(event.target.value)}
+						aria-label={translate('commonSearch')} placeholder={translate('commonSearch')} />
+				</div>
+				<div className="deskUserList">
+					<div className="deskUserHead">
+						<span>{translate('marginDeskName')}</span>
+						<span>{translate('marginDeskRole')}</span>
+						<span>{translate('marginDeskActive')}</span>
 					</div>
-				))}
+					{filtered.map(user => (
+						<div key={user.id} className="deskUser">
+							<div className="deskIdentity">
+								<strong>{user.name}{user.id === currentUser.id ? ' · ' + translate('marginDeskYou') : ''}</strong>
+								{user.login && (user.login !== user.name) ? <small>{user.login}</small> : null}
+							</div>
+							<select aria-label={user.name + ' · ' + translate('marginDeskRole')} value={user.role} disabled={pending || user.id === currentUser.id}
+								onChange={event => void change(user, { role: event.target.value as DeskRole })}>
+								{deskRoles.map(value => <option key={value} value={value}>{translate('marginDeskRole_' + value)}</option>)}
+							</select>
+							<button className="deskToggle" type="button" role="switch" aria-checked={user.active} disabled={pending || (user.id === currentUser.id)}
+								aria-label={user.name + ' · ' + translate('marginDeskActive')} title={translate('marginDeskActive')}
+								onClick={() => change(user, { active: !user.active })} />
+							{!hostedWeb ? <button type="button" className="button blank size28" disabled={pending || !!access || !user.active || user.id === currentUser.id}
+								onClick={() => S.Popup.open('confirm', { data: {
+									title: translate('marginDeskNewKey') + ' · ' + user.name, text: translate('marginDeskReplaceKeyHint'),
+									textConfirm: translate('marginDeskNewKey'), textCancel: translate('commonCancel'),
+									onConfirm: () => void run(async () => {
+										const { data } = await callDesk<DeskAccess>(accountId, { path: '/users/' + user.id + '/access-key', method: 'POST' });
+										setAccess(data);
+									}),
+								} })}>{translate('marginDeskNewKey')}</button> : null}
+						</div>
+					))}
+				</div>
 			</div>
 		</div>
 	);

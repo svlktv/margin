@@ -27,8 +27,8 @@ const HeaderMainHistory = forwardRef<HeaderMainHistoryRefProps, I.HeaderComponen
 
 	if (version) {
 		date = date.concat([
-			U.Date.dateWithFormat(dateFormat, version.time),
-			U.Date.timeWithFormat(timeFormat, version.time),
+			S.Common.interfaceLang === 'ru-RU' ? U.Date.date('d.m.Y', version.time) : U.Date.dateWithFormat(dateFormat, version.time),
+			U.Date.timeWithFormat(S.Common.interfaceLang === 'ru-RU' ? I.TimeFormat.H24 : timeFormat, version.time),
 		]);
 	};
 

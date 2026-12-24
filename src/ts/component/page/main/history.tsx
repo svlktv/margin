@@ -50,11 +50,19 @@ const PageMainHistory = forwardRef<I.PageRef, I.PageComponent>((props, ref) => {
 		Action.copyBlocks(rootId, ids, I.ClipboardMode.Copy);
 	};
 
+	const marked = useRef(new Map<string, any>());
+
 	const renderDiff = (previousId: string, diff: any[]) => {
 		const node = nodeRef.current;
 		if (!node) {
 			return;
 		};
+
+		// A new baseline must not inherit the previous comparison's highlights.
+		marked.current.forEach(({ block, marks }, id) => {
+			if (S.Block.getLeaf(rootId, id) === block) S.Block.updateContent(rootId, id, { marks });
+		});
+		marked.current.clear();
 
 		// Remove all diff classes
 		for (const i in I.DiffType) {
@@ -179,6 +187,7 @@ const PageMainHistory = forwardRef<I.PageRef, I.PageComponent>((props, ref) => {
 							from = to;
 						};
 
+						marked.current.set(data.id, { block, marks: block.content.marks || [] });
 						S.Block.updateContent(rootId, data.id, { marks });
 					} else {
 						type = I.DiffType.Change;

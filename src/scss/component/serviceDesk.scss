@@ -209,7 +209,7 @@ $transition: 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 	.deskBlocks { min-width: 0; overflow-wrap: anywhere; }
 	.deskBlocks {
 		.editable { white-space: pre-wrap; }
-		.block.blockText .editableWrap > .placeholder { color: color-mix(in srgb, var(--color-text-primary) 25%, var(--color-text-secondary)); pointer-events: none; }
+		.block.blockText .editableWrap > .placeholder { white-space: normal; color: color-mix(in srgb, var(--color-text-primary) 25%, var(--color-text-secondary)); pointer-events: none; }
 		.wrapMenu, markupmention name, markupmention .space { display: none; }
 		markupmention smile { display: inline; }
 		.deskDocumentLink { max-width: 100%; vertical-align: middle; }
@@ -286,6 +286,9 @@ html.platformMac.isSingleTab:not(.isFullScreen) .pageFlex:not(.withSidebarTotalL
 }
 .marginDeskSettings {
 	container: deskSettings / inline-size;
+	.deskSections { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 16px; }
+	.deskSections button { padding: 6px 10px; border-radius: 6px; color: var(--color-text-secondary); background: transparent; }
+	.deskSections button:hover, .deskSections button[aria-pressed=true] { background: var(--color-shape-highlight-medium); color: var(--color-text-primary); }
 	@include text(common);
 	.deskSession, .deskUserForm, .deskIssuedKey { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 	.deskSession { justify-content: space-between; color: var(--color-text-secondary); margin: 8px 0 24px; }

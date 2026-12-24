@@ -728,6 +728,45 @@ async fn common_space_is_shared_before_desk_onboarding_and_survives_restart() {
     )
     .await;
     assert_eq!(user["librarySpaceId"], "team");
+    member(
+        &app,
+        "member1",
+        "POST",
+        "/session",
+        json!({"name":"Owner"}),
+        200,
+    )
+    .await;
+    let role_path = format!("/users/{}", user["id"].as_str().unwrap());
+    member(
+        &app,
+        "member1",
+        "PATCH",
+        &role_path,
+        json!({"role":"specialist"}),
+        200,
+    )
+    .await;
+    let path = "/common-spaces";
+    member(&app, "member2", "POST", path, other.clone(), 403).await;
+    let extra = json!({"spaceId":"support","inviteCid":"another","inviteKey":"key"});
+    member(&app, "member2", "POST", path, extra.clone(), 200).await;
+    let list = member(&app, "member125", "GET", "/common-space", Value::Null, 200).await;
+    assert_eq!(list["additional"].as_array().unwrap().len(), 2);
+    member(&app, "member1", "POST", path, extra.clone(), 403).await;
+    let remove = json!({"spaceId":"support","inviteCid":"another"});
+    member(&app, "member125", "PATCH", path, remove.clone(), 403).await;
+    member(
+        &app,
+        "member1",
+        "PATCH",
+        &role_path,
+        json!({"role":"employee"}),
+        200,
+    )
+    .await;
+    member(&app, "member2", "PATCH", path, remove, 200).await;
+    member(&app, "member2", "POST", path, extra, 403).await;
     member(&app, "member2", "GET", "/team-directory", Value::Null, 403).await;
     let directory = member(&app, "member1", "GET", "/team-directory", Value::Null, 200).await;
     assert_eq!(
