@@ -40,11 +40,12 @@ jobs:
               Start-Sleep 1
               $client.Refresh()
               if ($client.HasExited) { throw 'Application exited during startup' }
-              if ($client.MainWindowTitle -like '*Margin*' -and $client.Responding) { break }
+              $webview = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($client.Id) AND Name='msedgewebview2.exe'"
+              if ($client.MainWindowTitle -like '*Margin*' -and $client.Responding -and $webview) { break }
             }
-            if ($i -eq 45) { throw 'No responsive Margin window' }
+            if ($i -eq 45) { throw 'No responsive Margin window with WebView2' }
             $client | Format-List MainWindowTitle,WorkingSet64
-            if (!(Get-Process msedgewebview2 -ErrorAction SilentlyContinue)) { throw 'WebView2 unavailable' }
+            $webview | Format-List Name,ProcessId,ParentProcessId
           } finally {
             if (!$client.HasExited) { Stop-Process -Id $client.Id -Force }
           }

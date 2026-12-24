@@ -112,6 +112,14 @@ def wizard():
     logo = (ROOT / "dist-web/img/logo/margin.png").read_bytes()
     template = template.replace("@logo@", base64.b64encode(logo).decode())
 
+    header, form, ready, failure, footer = re.split(r"<!-- (?:form|ready|failure|footer) -->", template)
+
+    def page(content, title, status="", **values):
+        html = header + content + footer
+        fields = {key: escape(value) for key, value in values.items()}
+        fields.update(title=title, status=status)
+        return re.sub(r"@([a-z]+)@", lambda match: fields.get(match[1], ""), html)
+
     class Setup(BaseHTTPRequestHandler):
         timeout = 15
 
@@ -127,13 +135,17 @@ def wizard():
             self.end_headers()
             self.wfile.write(html.encode())
 
+        def send_error(self, code, message=None, explain=None):
+            self.respond(page('<p class="summary">Откройте актуальную ссылку из терминала сервера.</p>',
+                              "Мастер недоступен"), code)
+
         def valid(self):
             return self.headers.get("Host") == host and self.path == path
 
         def do_GET(self):
             if not self.valid():
                 return self.send_error(404)
-            self.respond(template.replace("@error@", "").replace("@domain@", "").replace("@admin@", ""))
+            self.respond(page(form, "Настройка команды"))
 
         def do_POST(self):
             if not self.valid() or self.headers.get("Origin") != "http://" + host:
@@ -147,24 +159,21 @@ def wizard():
             try:
                 initialize(domain, admin, fields.get("password", [""])[0], fields.get("confirm", [""])[0])
             except ValueError as error:
-                self.respond(template.replace("@error@", escape(str(error))).replace(
-                    "@domain@", escape(domain)).replace("@admin@", escape(admin)), 400)
+                self.respond(page(form, "Настройка команды", error=str(error), domain=domain, admin=admin), 400)
                 return
             except (OSError, subprocess.CalledProcessError):
-                self.respond(template.replace("@error@", "Проверьте запуск Docker и доступ к сети.").replace(
-                    "@domain@", escape(domain)).replace("@admin@", escape(admin)), 503)
+                self.respond(page(form, "Настройка команды", error="Проверьте запуск Docker и доступ к сети.",
+                                  domain=domain, admin=admin), 503)
                 return
             try:
                 origin = launch(True)
             except (ValueError, OSError, subprocess.CalledProcessError) as error:
                 print(error, file=sys.stderr)
                 self.server.failed = True
-                self.respond("Настройки сохранены. Проверьте журнал в терминале и повторите ./margin-server", 503)
+                self.respond(page(failure, "Сервер не запустился", '<span class="failure">Ошибка</span>'), 503)
                 return
-            self.respond(f'<html lang="ru"><title>Margin</title><h1>Команда готова</h1>'
-                         f'<p>После выпуска сертификата войдите как владелец. Заполните профиль, затем '
-                         f'откройте управление командой и скопируйте приглашение.</p>'
-                         f'<a href="{escape(origin)}">Открыть Margin</a></html>')
+            self.respond(page(ready, "Первый вход в Margin", "<span>Запущен</span>",
+                              origin=origin, admin=admin.strip()))
 
     with HTTPServer(("127.0.0.1", 17642), Setup) as server:
         server.failed = False
