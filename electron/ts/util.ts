@@ -324,7 +324,7 @@ class Util {
 	};
 
 	getLang (): string {
-		return ConfigManager.config.interfaceLang || 'en-US';
+		return ConfigManager.config.interfaceLang || 'ru-RU';
 	};
 
 	enabledLangs (): string[] {

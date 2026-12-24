@@ -13,7 +13,7 @@ const PopupInviteAdd = forwardRef<{}, I.Popup>((props, ref) => {
 	const [ isLoading, setIsLoading ] = useState(false);
 	const [ search, setSearch ] = useState('');
 	const [ selected, setSelected ] = useState<string[]>([]);
-	const [ permissions, setPermissions ] = useState(I.ParticipantPermissions.Writer);
+	const [ permissions, setPermissions ] = useState(I.ParticipantPermissions.Reader);
 	const filterRef = useRef<any>(null);
 	const { param, close } = props;
 	const { data } = param;
@@ -60,7 +60,7 @@ const PopupInviteAdd = forwardRef<{}, I.Popup>((props, ref) => {
 		setIsLoading(true);
 		setError('');
 
-		C.SpaceParticipantsAddList(spaceId, identities, permissions, (message: any) => {
+		const invite = () => C.SpaceParticipantsAddList(spaceId, identities, permissions, (message: any) => {
 			setIsLoading(false);
 
 			if (message.error.code) {
@@ -70,6 +70,20 @@ const PopupInviteAdd = forwardRef<{}, I.Popup>((props, ref) => {
 
 			analytics.event('AddMember', { count: identities.length, type: permissions });
 			close();
+		});
+
+		if (U.Space.getSpaceviewBySpaceId(spaceId)?.isShared) {
+			invite();
+			return;
+		};
+
+		C.SpaceMakeShareable(spaceId, message => {
+			if (message.error.code) {
+				setIsLoading(false);
+				setError(message.error.description);
+				return;
+			};
+			invite();
 		});
 	};
 

@@ -1,3 +1,4 @@
+import russian from 'json/ru-RU.json';
 import defaultData from 'json/text.json';
 import marginRu from 'json/marginRu.json';
 import { productCopy } from './productBrand';
@@ -11,13 +12,16 @@ const langModules = import.meta.glob('../../../dist/lib/json/lang/*.json', { eag
  * @param {string} key - The key of the text as found in the json/text.json file.
  * @param {string} [force] - Optional language code to force translation.
  * @returns {string} The translated display text.
- * Defaults to the default lang set in constant.json (english)
+ * Defaults to the configured interface language
  */
 export const translate = (key: string, force?: string): string => {
 	const lang = force || S.Common.interfaceLang;
 
 	let data: TranslationData = defaultData as TranslationData;
-	if (lang != J.Constant.default.interfaceLang) {
+	if (lang === 'ru-RU') {
+		data = russian;
+	} else
+	if (lang !== 'en-US') {
 		const langPath = `../../../dist/lib/json/lang/${lang}.json`;
 		const mod = langModules[langPath];
 		if (mod) {

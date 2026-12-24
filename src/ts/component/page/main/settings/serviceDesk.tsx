@@ -12,7 +12,7 @@ const DeskUsers = ({ accountId, currentUser }: { accountId: string; currentUser:
 	const filtered = users.filter(user => [ user.name, user.login ].some(value => value?.toLowerCase().includes(search.trim().toLowerCase())))
 		.sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
 	const [ library, setLibrary ] = useState(currentUser.librarySpaceId || '');
-	const spaces = deskSpaces();
+	const spaces = deskSpaces().filter(space => space.isShared && !space.isOneToOne);
 	const [ name, setName ] = useState('');
 	const [ role, setRole ] = useState<DeskRole>('employee');
 	const [ access, setAccess ] = useState<DeskAccess>(null);

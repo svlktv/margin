@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { forwardRef, useRef, useState, useEffect } from 'react';
 import * as Prism from 'prismjs';
 
@@ -70,6 +71,13 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 		renderLinks, renderObjects, renderMentions, renderEmoji,
 	} = props;
 	const { id, content } = block;
+	const { localEditor } = props;
+	const [ mentions, setMentions ] = useState<HTMLElement[]>([]);
+	const saveBlockText: typeof U.Data.blockSetText = (root, target, value, formatting, update, done) => {
+		if (!localEditor) return U.Data.blockSetText(root, target, value, formatting, update, done);
+		if (!readonly) localEditor.save(target, { text: value, marks: formatting });
+		done?.({ error: { code: 0 } });
+	};
 	const fields = block.fields || {};
 	const { text, marks, style, checked, color, iconEmoji, iconImage } = content;
 	const { theme } = S.Common;
@@ -124,7 +132,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 				// Force-save current text to middleware immediately
 				const value = String(editableRef.current?.getTextValue?.() || '');
 				if (value && (value !== textRef.current || value !== text)) {
-					U.Data.blockSetText(rootId, block.id, value, marksRef.current, true);
+					saveBlockText(rootId, block.id, value, marksRef.current, true);
 				};
 			};
 
@@ -245,7 +253,8 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 		};
 
 		if (focused == block.id) {
-			focus.apply();
+			// Local drafts publish synchronously. Preserve the native selection unless the DOM was rebuilt.
+			if (!localEditor || ((textChanged || marksChanged) && !isEcho)) focus.apply();
 		} else {
 			renderLatex();
 		};
@@ -257,7 +266,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 		const styleChanged = prevStyleRef.current !== style;
 		prevStyleRef.current = style;
 
-		if (!styleChanged) {
+		if (localEditor || !styleChanged) {
 			return;
 		};
 
@@ -352,7 +361,12 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 	};
 
 	const renderMarkup = () => {
-		renderMentions(rootId, nodeRef.current, marksRef.current, getTextValue);
+		if (localEditor) {
+			const slots = Array.from(U.Dom.selectAll('markupmention smile', nodeRef.current)) as HTMLElement[];
+			if ((slots.length !== mentions.length) || slots.some((el, i) => el !== mentions[i])) setMentions(slots);
+		} else {
+			renderMentions(rootId, nodeRef.current, marksRef.current, getTextValue);
+		};
 		renderObjects(rootId, nodeRef.current, marksRef.current, getTextValue, props);
 		renderLinks(rootId, nodeRef.current, marksRef.current, getTextValue, props);
 		renderEmoji(nodeRef.current);
@@ -417,6 +431,17 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 		// at the browser's new position before a render can restore it.
 		if (!keyboard.isComposition) {
 			focus.set(id, getRange(), false);
+			if (localEditor && !readonly) {
+				// Mobile keyboards and dictation may send input without a keyup.
+				const parsed = block.canHaveMarks() ? getMarksFromHtml() : null;
+				if (!parsed?.adjustMarks) {
+					marksRef.current = parsed?.marks || [];
+					// The native edit already moved these marks. Echoing them back
+					// through innerHTML would replace the selection's text node.
+					prevMarksRef.current = marksRef.current;
+					setText(marksRef.current, false);
+				};
+			};
 		};
 		onUpdate?.();
 	};
@@ -506,7 +531,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 			};
 		});
 
-		if (newBlock.type && (!isInsideTable && !block.isTextCode())) {
+		if (!localEditor && newBlock.type && (!isInsideTable && !block.isTextCode())) {
 			C.BlockCreate(rootId, virtualBlock.resolve(id), I.BlockPosition.Top, newBlock, () => {
 				setValue('');
 
@@ -526,7 +551,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 			if ((pressed == 'enter') && block.isText() && !block.isTextCode() && !block.isTextTitle() && !block.isTextDescription()) {
 				const codeMatch = value.trim().match(/^```(\w*)$/);
 
-				if (codeMatch) {
+				if (!localEditor && codeMatch) {
 					const langInput = codeMatch[1] || '';
 
 					if (!langInput || Prism.languages[langInput]) {
@@ -537,7 +562,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 						marksRef.current = [];
 						setValue('');
 
-						U.Data.blockSetText(rootId, block.id, '', [], true, () => {
+						saveBlockText(rootId, block.id, '', [], true, () => {
 							// Runs after a queued materialization of the virtual placeholder — resolve the id
 							const blockId = virtualBlock.resolve(block.id);
 
@@ -569,7 +594,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 				// Set focus range before blockSetText to avoid race condition with useEffect
 				focus.set(block.id, caretRange);
 
-				U.Data.blockSetText(rootId, block.id, newValue, marksRef.current, true, () => {
+				saveBlockText(rootId, block.id, newValue, marksRef.current, true, () => {
 					focus.apply();
 					onKeyDown(e, newValue, marksRef.current, caretRange, props);
 				});
@@ -596,7 +621,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 
 				focus.set(block.id, caretRange);
 
-				U.Data.blockSetText(rootId, block.id, newValue, marksRef.current, true, () => {
+				saveBlockText(rootId, block.id, newValue, marksRef.current, true, () => {
 					focus.apply();
 				});
 
@@ -606,7 +631,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 
 			e.preventDefault();
 
-			U.Data.blockSetText(rootId, block.id, value, marksRef.current, true, () => {
+			saveBlockText(rootId, block.id, value, marksRef.current, true, () => {
 				onKeyDown(e, value, marksRef.current, range, props);
 			});
 
@@ -672,7 +697,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 					e.preventDefault();
 				};
 
-				U.Data.blockSetText(rootId, block.id, value, marksRef.current, true, () => { 
+				saveBlockText(rootId, block.id, value, marksRef.current, true, () => {
 					onKeyDown(e, value, marksRef.current, range, props);
 				});
 				ret = true;
@@ -762,7 +787,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 
 				focus.set(block.id, newRange);
 
-				U.Data.blockSetText(rootId, block.id, newValue, marksRef.current, true, () => {
+				saveBlockText(rootId, block.id, newValue, marksRef.current, true, () => {
 					focus.apply();
 				});
 
@@ -780,7 +805,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 					value = parsed.text;
 					marksRef.current = parsed.marks;
 
-					U.Data.blockSetText(rootId, block.id, value, marksRef.current, true, () => {
+					saveBlockText(rootId, block.id, value, marksRef.current, true, () => {
 						focus.set(block.id, parsed.range);
 						focus.apply();
 
@@ -796,7 +821,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 					marksRef.current = parsed.marks;
 				};
 
-				U.Data.blockSetText(rootId, block.id, value, marksRef.current, true, () => {
+				saveBlockText(rootId, block.id, value, marksRef.current, true, () => {
 					onKeyDown(e, value, marksRef.current, range, props);
 				});
 				ret = true;
@@ -817,7 +842,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 
 		keyboard.shortcut('delete', e, () => {
 			if ((range.from == range.to) && (range.to == value.length)) {
-				U.Data.blockSetText(rootId, block.id, value, marksRef.current, true, () => {
+				saveBlockText(rootId, block.id, value, marksRef.current, true, () => {
 					onKeyDown(e, value, marksRef.current, range, props);
 				});
 				ret = true;
@@ -943,7 +968,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 			isAllowedMenu = isAllowedMenu && (!range.from || (range.from == 1) || [ ' ', '\n', '(', '[', '"', '\'' ].includes(twoSymbolBefore));
 		};
 
-		const canOpenMenuAdd = !menuOpenAdd && (oneSymbolBefore == '/') && isAllowedMenu;
+		const canOpenMenuAdd = !menuOpenAdd && (oneSymbolBefore == '/') && (isAllowedMenu || (localEditor && isAllowedMenuBase && (twoSymbolBefore === ':')));
 		const canOpenMenuMention = !menuOpenMention && (oneSymbolBefore == '@') && isAllowedMenu;
 		const canOpenMenuLink = !menuOpenMention && (oneSymbolBefore == '[') && (twoSymbolBefore == '[') && isAllowedMenu;
 		const canOpenMenuEmoji = !menuOpenEmoji && (twoSymbolBefore == ':') && /\S/.test(oneSymbolBefore) && isAllowedMenuBase && (!range || (range.from <= 2) || [ ' ', '\n', '(', '[', '"', '\'' ].includes(threeSymbolBefore));
@@ -1016,27 +1041,33 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 
 		// Open add menu
 		if (canOpenMenuAdd && (!isInsideTable && !block.isTextCode())) { 
-			U.Data.blockSetText(rootId, block.id, value, marksRef.current, true, () => {
+			saveBlockText(rootId, block.id, value, marksRef.current, true, () => {
 				onMenuAdd(id, U.String.cut(value, range.from - 1, range.from), range, marksRef.current);
 			});
 			return;
 		};
 
 		// Open mention menu
+		if (localEditor && (canOpenMenuMention || canOpenMenuLink)) {
+			const from = range.from - (canOpenMenuMention ? 1 : 2);
+			saveBlockText(rootId, id, value, marksRef.current, true, () => localEditor.chooseObject(id, { from, to: range.to }));
+			return;
+		};
+
 		if (canOpenMenuMention) {
-			U.Data.blockSetText(rootId, block.id, value, marksRef.current, true, () => onMention(1));
+			saveBlockText(rootId, block.id, value, marksRef.current, true, () => onMention(1));
 			return;
 		};
 
 		// Open link menu
 		if (canOpenMenuLink) {
-			U.Data.blockSetText(rootId, block.id, value, marksRef.current, true, () => onMention(2));
+			saveBlockText(rootId, block.id, value, marksRef.current, true, () => onMention(2));
 			return;
 		};
 
 		// Open emoji menu
 		if (canOpenMenuEmoji) {
-			U.Data.blockSetText(rootId, block.id, value, marksRef.current, true, () => onEmojiSearch());
+			saveBlockText(rootId, block.id, value, marksRef.current, true, () => onEmojiSearch());
 			return;
 		};
 
@@ -1097,9 +1128,15 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 				marksRef.current = (newStyle == I.TextStyle.Code) ? [] : Mark.adjust(marksRef.current, 0, -(Length[newStyle] + 1));
 				setValue(value);
 
-				U.Data.blockSetText(rootId, id, value, marksRef.current, true, () => {
+				saveBlockText(rootId, id, value, marksRef.current, true, () => {
 					// Runs after a queued materialization of the virtual placeholder — resolve the id
 					const blockId = virtualBlock.resolve(id);
+
+					if (localEditor) {
+						localEditor.save(blockId, { style: newStyle });
+						focus.setWithTimeout(blockId, { from: 0, to: 0 }, 0);
+						return;
+					};
 
 					const finishTurnInto = () => {
 						C.BlockListTurnInto(rootId, [ blockId ], newStyle, () => {
@@ -1188,7 +1225,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 
 		window.clearTimeout(timeoutText.current);
 
-		if (!keyboard.isComposition && virtualBlock.shouldFork(rootId, block, value)) {
+		if (!keyboard.isComposition && (localEditor || virtualBlock.shouldFork(rootId, block, value))) {
 			// First content into an empty block forks the block identity via
 			// BlockReplace — fire the save immediately so the fork happens on the
 			// first keystroke; further keyups are buffered against the fork
@@ -1261,7 +1298,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 
 						value = U.String.insert(value, text, from, from);
 
-						U.Data.blockSetText(rootId, block.id, value, marks, true, () => {
+						saveBlockText(rootId, block.id, value, marks, true, () => {
 							// Try to fix async detailsUpdate event
 							focus.setWithTimeout(block.id, { from: to, to }, 500);
 						});
@@ -1313,7 +1350,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 					marksRef.current = marks;
 					value = U.String.insert(value, ' ', from, from);
 
-					U.Data.blockSetText(rootId, block.id, value, marks, true, () => {
+					saveBlockText(rootId, block.id, value, marks, true, () => {
 						focus.setWithTimeout(block.id, { from: to, to }, 30);
 					});
 				},
@@ -1355,7 +1392,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 
 					value = U.String.insert(value, ' ', range.from, range.from);
 
-					U.Data.blockSetText(rootId, block.id, value, marksRef.current, true, () => {
+					saveBlockText(rootId, block.id, value, marksRef.current, true, () => {
 						focus.setWithTimeout(block.id, { from: to, to }, 30);
 					});
 				},
@@ -1395,14 +1432,14 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 
 		const isRtl = U.String.checkRtl(value);
 
-		if (isRtl != checkRtl) {
+		if (!localEditor && (isRtl != checkRtl)) {
 			// Save text first so intermediate re-renders from setRtl have the correct text in store,
 			// preventing character loss and stale CSS direction
-			U.Data.blockSetText(rootId, block.id, value, marks, update, () => {
+			saveBlockText(rootId, block.id, value, marks, update, () => {
 				U.Data.setRtl(rootId, block, isRtl, onSave);
 			});
 		} else {
-			U.Data.blockSetText(rootId, block.id, value, marks, update, onSave);
+			saveBlockText(rootId, block.id, value, marks, update, onSave);
 		};
 	};
 	
@@ -1411,7 +1448,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 	// would point at a block that is about to stop existing. Presence starts with the
 	// first character instead — presence.carriage arms it.
 	const canPublishPresence = (): boolean => {
-		return !virtualBlock.isVirtualId(block.id) && !!String(getTextValue() || '').length;
+		return !localEditor && !virtualBlock.isVirtualId(block.id) && !!String(getTextValue() || '').length;
 	};
 
 	const publishPresence = (range: I.TextRange) => {
@@ -1433,6 +1470,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 		};
 
 		onFocus?.(e);
+		if (localEditor) return;
 
 		// Calculate correct caret position accounting for rendered LaTeX elements
 		window.setTimeout(() => {
@@ -1561,10 +1599,12 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 		};
 
 		focus.clear(true);
-		C.BlockTextSetChecked(rootId, id, !checked);
+		if (localEditor) localEditor.save(id, { checked: !checked });
+		else C.BlockTextSetChecked(rootId, id, !checked);
 	};
 	
 	const onLang = (v: string) => {
+		if (localEditor) return localEditor.save(id, {}, { lang: v });
 		if (readonly) {
 			return;
 		};
@@ -1580,12 +1620,14 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 	};
 
 	const onToggleWrap = () => {
+		if (localEditor) return localEditor.save(id, {}, { isUnwrapped: !fields.isUnwrapped });
 		C.BlockListSetFields(rootId, [
 			{ blockId: id, fields: { ...fields, isUnwrapped: !fields.isUnwrapped } },
 		]);
 	};
 
 	const onCopy = () => {
+		if (localEditor) return U.Common.clipboardCopy({ text: getTextValue() });
 		const length = block.getLength();
 
 		C.BlockCopy(rootId, [ block ], { from: 0, to: length }, null, (message: any) => {
@@ -1646,7 +1688,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 				setValue(value);
 				marksRef.current = marks;
 
-				U.Data.blockSetText(rootId, block.id, getTextValue(), marksRef.current, true, () => {
+				saveBlockText(rootId, block.id, getTextValue(), marksRef.current, true, () => {
 					focus.set(block.id, { from: currentFrom, to: currentTo });
 					focus.apply();
 				});
@@ -1803,7 +1845,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 			return;
 		};
 
-		if (!/<(font|span)/.test(getHtmlValue())) {
+		if (localEditor || !/<(font|span)/.test(getHtmlValue())) {
 			return;
 		};
 
@@ -1832,7 +1874,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 
 	let marker: any = null;
 	let markerIcon = null;
-	let placeholder = translate('placeholderBlock');
+	let placeholder = localEditor?.placeholder || translate('placeholderBlock');
 	let additional = null;
 	let spellcheck = true;
 
@@ -1968,6 +2010,8 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 					<div className="presenceCarriage" style={it.caret} aria-label={it.name} role="img" />
 				</div>
 			))}
+
+			{mentions.map((slot, index) => createPortal(localEditor.renderMention(slot.parentElement?.getAttribute('data-param')), slot, String(index)))}
 
 			<Editable 
 				ref={editableRef}

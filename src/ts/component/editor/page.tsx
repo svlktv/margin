@@ -649,7 +649,7 @@ const EditorPage = forwardRef<I.BlockRef, Props>((props, ref) => {
 			return;
 		};
 
-		if ((e.target as HTMLElement)?.closest?.('.commentSection, .menuWrap')) {
+		if ((e.target as HTMLElement)?.closest?.('.commentSection, .menuWrap, .sidebar')) {
 			return;
 		};
 

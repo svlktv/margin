@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { observer } from 'mobx-react-lite';
-import { Loader, Icon, IconObject, ObjectName } from 'Component';
+import { Loader, Icon, ObjectName } from 'Component';
 import * as I from 'Interface';
 import { getObjectLink, hostedDocumentLink } from 'Lib/objectLink';
 import { deskLibrary } from 'Lib/serviceDesk';
@@ -11,56 +11,96 @@ const isDocument = (object: any) => object && U.Object.getPageLayouts().includes
 	&& !object.isDeleted && !object.isArchived
 	&& !String(object.source || '').startsWith('urn:margin:daily-report:');
 
-export const DeskDocumentLink = observer(({ document, onRemove }: { document: DeskDocument; onRemove?: () => void }) => {
-	const [ object, setObject ] = useState<any>(undefined);
-	const space = U.Space.getSpaceviewBySpaceId(document.spaceId);
-	const canLookUp = !!space?.isLocalOk && !space.isAccountDeleted && !space.isAccountRemoving && !isReportSpace(space);
+const readableSpace = (space: any) => {
+	if (!space?.targetSpaceId || !space.isAccountActive || !space.isLocalOk || isReportSpace(space)) return false;
+	if (space.targetSpaceId === S.Auth.account?.info.techSpaceId) return false;
+	if (space.isPrivate) return true;
+	const member = U.Space.getMyParticipant(space.targetSpaceId);
+	return !!member?.isActive && (member.isOwner || member.isAdmin || member.isWriter || member.isReader);
+};
+
+const documentIcon = (layout: I.ObjectLayout) => {
+	switch (layout) {
+		case I.ObjectLayout.Task: return 'type/checkbox';
+		case I.ObjectLayout.Bookmark: return 'type/bookmark';
+		case I.ObjectLayout.Human: return 'type/person';
+		case I.ObjectLayout.Note: return 'type/clipboard';
+		default: return 'type/document-text';
+	};
+};
+
+type LinkProps = { document: DeskDocument; inline?: boolean };
+
+export const DeskDocumentLink = observer(({ document, inline }: LinkProps) => {
+	const { id, spaceId } = document;
+	const space = U.Space.getSpaceviewBySpaceId(spaceId);
+	const canLookUp = readableSpace(space);
+	const instance = useId();
+	const subId = [ 'deskDocument', instance, S.Auth.account?.id, spaceId, id ].join('/');
+	const [ loaded, setLoaded ] = useState('');
 	useEffect(() => {
-		setObject(undefined);
 		if (!canLookUp) return;
 		let active = true;
-		U.Object.getById(document.id, { spaceId: document.spaceId, keys: [ 'source' ] }, value => {
-			if (active) setObject(isDocument(value) ? value : null);
+		U.Subscription.subscribe({
+			subId, spaceId, limit: 1, noDeps: true,
+			keys: [ ...J.Relation.default, 'source', 'spaceId' ],
+			filters: [ { relationKey: 'id', condition: I.FilterCondition.Equal, value: id } ],
+		}, () => {
+			if (active) setLoaded(subId);
 		});
-		return () => { active = false; };
-	}, [ document.id, document.spaceId, canLookUp ]);
+		return () => {
+			active = false;
+			U.Subscription.destroyList([ subId ], true);
+		};
+	}, [ subId, canLookUp ]);
 
-	const available = canLookUp && object;
+	const loading = canLookUp && (loaded !== subId);
+	const object = canLookUp && !loading && S.Record.getRecords(subId)[0];
+	const available = isDocument(object) && (object.id === id) && (object.spaceId === spaceId);
 	const open = () => {
 		if (!available) return;
 		if (document.spaceId === S.Common.space) U.Object.openPopup({ ...object, spaceId: document.spaceId });
 		else U.Object.openRoute({ ...object, spaceId: document.spaceId });
 	};
+	if (inline) {
+		const title = available ? U.Object.name(object) : translate('marginDeskDocumentUnavailable');
+		return (
+			<button className="deskDocumentLink" type="button" aria-label={title} data-title={title} contentEditable={false}
+				onMouseDown={event => event.preventDefault()} onClick={open} disabled={!available}>
+				{loading ? <Loader /> : <Icon name={available ? documentIcon(object.layout) : 'common/lock'} size={16} />}
+			</button>
+		);
+	};
 	return (
 		<span className="deskDocument">
 			<button className="deskDocumentLink" type="button" onClick={open} disabled={!available}>
-				{canLookUp && (object === undefined) ? <Loader /> : available ? <><IconObject object={object} size={16} /><ObjectName object={object} /></>
+				{loading ? <Loader /> : available ? <><Icon name={documentIcon(object.layout)} size={16} /><ObjectName object={object} /></>
 					: <><Icon name="common/lock" />{translate('marginDeskDocumentUnavailable')}</>}
 			</button>
-			{onRemove ? <button type="button" className="deskIconButton" aria-label={translate('marginDeskRemoveDocument')} onClick={onRemove}><Icon name="common/close" /></button> : null}
+
 		</span>
 	);
 });
 
-export const deskSpaces = () => U.Space.getList().filter(space => space.targetSpaceId && space.isLocalOk
-	&& !space.isAccountDeleted && !space.isAccountRemoving && !isReportSpace(space)
-	&& space.isShared && !space.isOneToOne);
+export const deskSpaces = () => U.Space.getList().filter(readableSpace);
 
 export function chooseDeskDocument (element: HTMLElement, onSelect: (document: DeskDocument) => void) {
 	const library = deskLibrary();
-	const spaces = deskSpaces().filter(space => !library || (space.targetSpaceId === library));
+	const spaces = deskSpaces().sort((a, b) => Number(b.targetSpaceId === library) - Number(a.targetSpaceId === library));
 	const open = (spaceId: string) => S.Menu.open('searchObject', {
 		element,
 		vertical: I.MenuDirection.Top,
 		data: {
 			spaceId,
 			canAdd: false,
-			keys: [ ...J.Relation.default, 'source' ],
+			keys: [ ...J.Relation.default, 'source', 'spaceId' ],
 			filters: [
 				{ relationKey: 'resolvedLayout', condition: I.FilterCondition.In, value: U.Object.getPageLayouts() },
 			],
 			onSelect: (object: any) => {
-				if (isDocument(object)) onSelect({ id: object.id, spaceId });
+				if (element.isConnected && readableSpace(U.Space.getSpaceviewBySpaceId(spaceId)) && isDocument(object) && (object.spaceId === spaceId)) {
+					onSelect({ id: object.id, spaceId });
+				};
 			},
 		},
 	});
@@ -72,7 +112,9 @@ export function chooseDeskDocument (element: HTMLElement, onSelect: (document: D
 			element,
 			vertical: I.MenuDirection.Top,
 			data: {
-				options: spaces.map(space => ({ id: space.targetSpaceId, name: space.name })),
+				withFilter: true,
+				placeholder: translate('marginDeskChooseSpace'),
+				options: spaces.map(space => ({ id: space.targetSpaceId, name: space.name || translate('defaultNameSpace') })),
 				onSelect: (_, option) => window.setTimeout(() => {
 					if (element.isConnected) open(option.id);
 				}, 0),

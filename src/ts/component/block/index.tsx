@@ -55,7 +55,7 @@ const Block = forwardRef<Ref, Props>((props, ref) => {
 	useEffect(() => {
 		const { focused } = focus.state;
 
-		if (block && (focused == block.id)) {
+		if (!props.localEditor && block && (focused == block.id)) {
 			focus.apply();
 		};
 
@@ -977,7 +977,7 @@ const Block = forwardRef<Ref, Props>((props, ref) => {
 	const blockTypers = activeEditors.filter(it => !it.range || !block.isText()).map(it => it.participant);
 
 	let canSelect = !isInsideTable && !isSelectionDisabled;
-	let canDrop = !readonly && !isInsideTable;
+	let canDrop = !readonly && !isInsideTable && !props.localEditor;
 	let canDropMiddle = false;
 	let blockComponent = null;
 	let additional = null;

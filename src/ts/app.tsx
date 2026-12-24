@@ -19,7 +19,7 @@ import { membership } from 'Lib/membership';
 import { closeTabSession } from 'Lib/aiConnect/session';
 import { aiConnectTabActivated, startAiConnect, windowEnv } from 'Lib/aiConnect/startup';
 import { aiLinkArrived, consumeAiLink, takeAiLink } from 'Lib/aiConnect/link';
-import { desktopBuild } from 'Lib/web/hosted';
+import { desktopBuild, hostedWeb } from 'Lib/web/hosted';
 import DesktopTabs from './component/desktopTabs';
 
 configure({ enforceActions: 'never', reactionScheduler: (f) => scheduleReaction(f) });
@@ -768,6 +768,23 @@ const App: FC = () => {
 		};
 	}, []);
 
+	const offlineDialog = useRef<HTMLDialogElement>(null);
+	useEffect(() => {
+		if (!hostedWeb) return;
+		const dialog = offlineDialog.current;
+		const pause = () => {
+			if (!dialog.open) dialog.showModal();
+		};
+		const resume = () => dialog.close();
+		if (!navigator.onLine) pause();
+		window.addEventListener('offline', pause);
+		window.addEventListener('online', resume);
+		return () => {
+			window.removeEventListener('offline', pause);
+			window.removeEventListener('online', resume);
+		};
+	}, []);
+
 	const sidebarLeftRef = useCallback(ref => S.Common.refSet('sidebarLeft', ref), []);
 	
 	return (
@@ -784,6 +801,13 @@ const App: FC = () => {
 						</div>
 					) : ''}
 
+					{hostedWeb ? (
+						<dialog className="marginOffline" ref={offlineDialog} aria-labelledby="marginOfflineTitle"
+							onCancel={event => event.preventDefault()} onKeyDown={event => event.stopPropagation()}>
+							<strong id="marginOfflineTitle">{translate('marginOfflineTitle')}</strong>
+							<p>{translate('marginOfflineBody')}</p>
+						</dialog>
+					) : null}
 					<div id="dragPanel" />
 					<div id="tooltipContainer" />
 					<button

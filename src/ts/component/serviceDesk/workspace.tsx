@@ -2,15 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Icon, Loader } from 'Component';
 import * as I from 'Interface';
 import { callDesk, noticeText } from 'Lib/serviceDesk';
-import { deskPriorities, deskStatuses, type DeskDocument, type DeskNotice, type DeskPerson,
+import { deskPriorities, deskStatuses, type DeskPart, type DeskNotice, type DeskPerson,
 	type DeskSummary, type DeskTicket, type DeskUser } from 'Lib/serviceDeskProtocol';
-import { chooseDeskDocument, DeskDocumentLink, DeskText } from './documents';
+import { DeskDocumentLink, DeskText } from './documents';
+import { DeskBlocks, messageContent, type DeskBlockRef } from './blocks';
 
 type View = 'all' | 'mine' | 'done' | 'notifications';
-type Draft = { body: string; internal: boolean; documents: DeskDocument[] };
+type Draft = { body: string; internal: boolean; parts: DeskPart[] };
 type Props = { accountId: string; user: DeskUser; unread: number; id?: number };
-const emptyTicket = () => ({ title: '', description: '', priority: 'normal' });
-const emptyDraft = (): Draft => ({ body: '', internal: false, documents: [] });
+const emptyTicket = () => ({ title: '', description: '', parts: [] as DeskPart[], priority: 'normal' });
+const emptyDraft = (): Draft => ({ body: '', internal: false, parts: [] });
 // The session keeps the same user object until disconnect or a role change.
 const sessionDrafts = new WeakMap<DeskUser, { ticket: ReturnType<typeof emptyTicket>; replies: Map<number, Draft> }>();
 const displayDate = (time: number) => new Date(time).toLocaleString(S.Common.interfaceLang, {
@@ -148,7 +149,10 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 	});
 	const [ guide, setGuide ] = useState(false);
 	const [ creating, setCreating ] = useState(false);
-	const [ newPriority, setNewPriority ] = useState(drafts.ticket.priority);
+	const editor = useRef<DeskBlockRef>(null);
+	const composer = useRef<HTMLFormElement>(null);
+	const [ sent, setSent ] = useState(0);
+		const [ newPriority, setNewPriority ] = useState(drafts.ticket.priority);
 	const [ draft, setDraft ] = useState<Draft>(emptyDraft);
 	const [ listError, setListError ] = useState('');
 	const [ readError, setReadError ] = useState('');
@@ -291,6 +295,10 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 		drafts.replies.set(id, value);
 		setDraft(value);
 	};
+	const attachButton = (
+		<button className="deskIconButton" type="button" title={translate('marginDeskAttach')} aria-label={translate('marginDeskAttach')}
+			disabled={pending} onMouseDown={e => e.preventDefault()} onClick={() => editor.current?.attach()}><Icon name="type/attach" /></button>
+	);
 	const mutate = async (action: () => Promise<void>) => {
 		if (pending) return;
 		setPending(true);
@@ -378,7 +386,7 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 	const settingsLabel = translate(user.role === 'admin' ? 'marginDeskUsers' : 'commonAppSettings');
 	const error = creating ? detailError : detailError || readError;
 	const canTake = staff && visible?.assignee && !mine && !completed && (visible.status !== 'closed');
-	const hasDraft = !!draft.body.trim() || !!draft.documents.length;
+	const hasDraft = !!draft.body.trim();
 	const changeStatus = (status: string) => {
 		if ((status === 'done' || status === 'waiting_response') && hasDraft) {
 			setDetailError(translate('marginDeskSendFirst'));
@@ -504,14 +512,14 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 					</div> : null}
 					{creating ? <form className="deskPage deskNewTicket" onSubmit={event => {
 						event.preventDefault();
-						const { title, description, priority } = drafts.ticket;
+						const { title, description, parts, priority } = drafts.ticket;
 						if (!title.trim() || !description.trim()) {
 							setDetailError(translate('marginDeskInvalid'));
 							return;
 						};
 						void mutate(async () => {
 							const { data } = await callDesk<DeskTicket>(accountId, { path: '/tickets', method: 'POST',
-								body: { title, description, priority } });
+								body: { title, description, ...messageContent(parts), priority } });
 							drafts.ticket = emptyTicket();
 							selectView('all');
 							setQuery('');
@@ -519,7 +527,13 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 							setListRevision(count => count + 1);
 						});
 					}}>
-						<input className="deskTitle" name="title" defaultValue={drafts.ticket.title} aria-label={translate('marginDeskSubject')}
+						<textarea className="deskTitle" rows={1} name="title" defaultValue={drafts.ticket.title} aria-label={translate('marginDeskSubject')}
+							onKeyDown={event => {
+								if ((event.key === 'Enter') && !event.nativeEvent.isComposing) {
+									event.preventDefault();
+									editor.current?.focus();
+								};
+							}}
 							onChange={event => drafts.ticket.title = event.target.value} placeholder={translate('marginDeskSubjectHint')} autoFocus maxLength={160} required />
 						<div className="deskProperties">
 							<span className="deskProperty">{translate('marginDeskPriority')}
@@ -529,9 +543,10 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 								</DeskSelect>
 							</span>
 						</div>
-						<textarea className="deskDescription" name="description" defaultValue={drafts.ticket.description} aria-label={translate('marginDeskDescription')}
-							onChange={event => drafts.ticket.description = event.target.value} placeholder={translate('marginDeskDescriptionHint')} rows={6} maxLength={6000} required />
+						<DeskBlocks ref={editor} parts={drafts.ticket.parts} placeholder={translate('marginDeskDescriptionHint')} disabled={pending}
+							onChange={(parts, description) => Object.assign(drafts.ticket, { parts, description })} />
 						<div className="deskActions">
+							{attachButton}
 							<button className="button black size28" type="submit" disabled={pending}>{translate('marginDeskSubmit')}</button>
 							<button type="button" className="button blank size28" disabled={pending} onClick={() => {
 								drafts.ticket = emptyTicket();
@@ -567,7 +582,11 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 								pending={pending} onChange={changeParticipant} />
 							<span>{translate('marginDeskCreatedAt')}</span><time>{displayDate(visible.createdAt)}</time>
 						</div> : null}
-						<div className="deskDescription"><DeskText text={visible.description} /></div>
+						<div className="deskDescription">{visible.parts?.length ? <DeskBlocks key={visible.id} parts={visible.parts} documents={visible.documents} /> : <>
+							<DeskText text={visible.description} />
+							{visible.documents?.map((document, index) => <DeskDocumentLink key={index} document={document} />)}
+						</>}
+						</div>
 						<section className="deskThread">
 							<div className="deskThreadHead"><h2>{translate('marginDeskConversation')}</h2>
 								<button className="deskQuietButton" type="button" aria-pressed={showActivity} onClick={() => setShowActivity(value => !value)}>
@@ -587,8 +606,10 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 									<div className="deskReplyMeta"><Avatar name={reply.author.name} /><strong>{reply.author.name}</strong><time>{displayDate(reply.createdAt)}</time>
 										{reply.internal ? <span className="deskInternalLabel"><Icon name="common/lock" size={14} />{translate('marginDeskInternal')}</span> : null}</div>
 									<div className="deskReplyContent">
+										{reply.parts?.length ? <DeskBlocks parts={reply.parts} documents={reply.documents} /> : <>
 										{reply.body ? <DeskText text={reply.body} /> : null}
 										{reply.documents.map((document, idx) => <DeskDocumentLink key={document.spaceId + '/' + document.id + '/' + idx} document={document} />)}
+										</>}
 									</div>
 								</div>
 							))}
@@ -601,48 +622,33 @@ const DeskWorkspace = ({ accountId, user, unread, id }: Props) => {
 								setRefresh(count => count + 1);
 							}}>{translate('marginDeskRefresh')}</button> : null}
 						</div> : null}
-						{canReply && !creating ? <form className="deskComposer" onSubmit={event => {
+						{canReply && !creating ? <form ref={composer} className="deskComposer" onSubmit={event => {
 							event.preventDefault();
 							const target = visible.id;
 							const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
 							const transition = action ? { status: action, revision: visible.revision } : {};
-							if (!draft.body.trim() && !draft.documents.length) return;
+							if (!draft.body.trim()) return;
 							void mutate(async () => {
 								const { data } = await callDesk<DeskTicket>(accountId, { path: '/tickets/' + target + '/replies', method: 'POST',
-									body: { ...transition, body: draft.body, documents: draft.documents, internal: staff && draft.internal } });
+									body: { ...transition, body: draft.body, ...messageContent(draft.parts), internal: staff && draft.internal } });
 								drafts.replies.delete(target);
 								if (currentId.current === target) {
 									detailVersion.current++;
 									setTicket(data);
 									setDraft(emptyDraft());
+									setSent(value => value + 1);
 									requestAnimationFrame(() => { if (readerRef.current) readerRef.current.scrollTop = readerRef.current.scrollHeight; });
 								};
 								setListRevision(count => count + 1);
 							});
 						}}>
 							<fieldset className={'deskComposerInner' + (draft.internal ? ' isInternal' : '')} disabled={pending}>
-								<textarea rows={2} maxLength={6000} placeholder={translate(draft.internal ? 'marginDeskPrivateHint' : 'marginDeskReply')}
-									onKeyDown={event => {
-										if ((event.key === 'Enter') && (event.ctrlKey || event.metaKey)) {
-											event.preventDefault();
-											event.currentTarget.form.requestSubmit();
-										}
-									}}
-									aria-label={translate('marginDeskReply')} value={draft.body} onChange={event => changeDraft({ ...draft, body: event.target.value })} />
-								{draft.documents.map(document => <DeskDocumentLink key={document.spaceId + '/' + document.id} document={document}
-									onRemove={() => changeDraft({ ...draft, documents: draft.documents.filter(value => value !== document) })} />)}
+								<DeskBlocks ref={editor} key={visible.id + '-' + sent} parts={draft.parts} disabled={pending}
+									placeholder={translate(draft.internal ? 'marginDeskPrivateHint' : 'marginDeskReply')}
+									onChange={(parts, body) => changeDraft({ ...draft, parts, body })}
+									onSubmit={() => composer.current?.requestSubmit()} />
 								<div className="deskComposerRow">
-									<button className="deskIconButton" type="button" title={translate('marginDeskAttach')} aria-label={translate('marginDeskAttach')}
-										disabled={draft.documents.length >= 10} onClick={event => {
-											const source = id;
-											chooseDeskDocument(event.currentTarget, document => {
-												if (currentId.current !== source) return;
-												const lastDraft = drafts.replies.get(source) || emptyDraft();
-												if (!lastDraft.documents.some(value => value.id === document.id && value.spaceId === document.spaceId)) {
-													changeDraft({ ...lastDraft, documents: [ ...lastDraft.documents, document ] });
-												};
-											});
-										}}><Icon name="type/attach" /></button>
+									{attachButton}
 									{staff ? <label><input type="checkbox" checked={draft.internal} onChange={event => changeDraft({ ...draft, internal: event.target.checked })} />
 										{translate('marginDeskInternal')}</label> : null}
 									<div className="deskComposerActions">

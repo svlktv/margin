@@ -1,3 +1,4 @@
+
 export type DeskRole = 'employee' | 'specialist' | 'admin';
 export type DeskStatus = 'waiting_support' | 'in_progress' | 'waiting_response' | 'done' | 'closed';
 export type DeskPriority = 'low' | 'normal' | 'high' | 'critical';
@@ -7,7 +8,16 @@ export interface DeskPerson { id: string; name: string }
 export interface DeskUser extends DeskPerson { login?: string; librarySpaceId?: string; role: DeskRole; active: boolean }
 export interface DeskAccess { user: DeskUser; key: string }
 export interface DeskDocument { id: string; spaceId: string }
+export interface DeskPart {
+	type: 'text';
+	style: number;
+	text: string;
+	marks: { type: number; param?: string; range: { from: number; to: number } }[];
+	checked?: boolean;
+	lang?: string;
+}
 export interface DeskReply {
+	parts?: DeskPart[];
 	author: DeskPerson; body: string; internal: boolean; documents: DeskDocument[]; createdAt: number;
 }
 export interface DeskEvent {
@@ -18,7 +28,8 @@ export interface DeskSummary {
 	author: DeskPerson; assignee: string | null; updatedAt: number;
 }
 export interface DeskTicket extends DeskSummary {
-	participants?: string[]; revision: number | null; description: string; replies: DeskReply[]; events: DeskEvent[];
+	parts?: DeskPart[];
+	participants?: string[]; revision: number | null; description: string; documents?: DeskDocument[]; replies: DeskReply[]; events: DeskEvent[];
 	allowedStatuses: DeskStatus[]; createdAt: number;
 }
 export interface DeskNotice {

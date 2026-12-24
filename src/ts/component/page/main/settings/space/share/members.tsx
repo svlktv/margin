@@ -1,3 +1,4 @@
+import { isCommonSpace } from 'Lib/commonSpace';
 import React, { forwardRef, useState, useRef, useEffect } from 'react';
 import { Label, Icon, Button, IconObject, ObjectName } from 'Component';
 import * as I from 'Interface';
@@ -108,7 +109,7 @@ const Members = forwardRef<I.PageRef, Props>((props, ref) => {
 
 	const getParticipantOptions = (isNew?: boolean) => {
 		const removeLabel = isNew ? translate('popupSettingsSpaceShareRejectRequest') : translate('popupSettingsSpaceShareRemoveMember');
-		const isReaderLimit = U.Space.getReaderLimit() <= 0;
+		const isReaderLimit = isNew && (U.Space.getReaderLimit() <= 0);
 		const isWriterLimit = U.Space.getWriterLimit() <= 0;
 		const items: any[] = [];
 
@@ -126,11 +127,12 @@ const Members = forwardRef<I.PageRef, Props>((props, ref) => {
 			roles.forEach(it => {
 				items.push({ ...it, name: translate(`participantPermissions${it.id}`) });
 			});
-
-			items.push({ isDiv: true });
 		};
 
-		items.push({ id: 'remove', name: removeLabel, color: 'destructive' });
+		if (isNew || !isCommonSpace(space)) {
+			if (items.length) items.push({ isDiv: true });
+			items.push({ id: 'remove', name: removeLabel, color: 'destructive' });
+		};
 
 		return items;
 	};
@@ -177,7 +179,9 @@ const Members = forwardRef<I.PageRef, Props>((props, ref) => {
 			if (isNew) {
 				C.SpaceRequestApprove(space, item.identity, v);
 			} else {
-				C.SpaceParticipantPermissionsChange(space, [ { identity: item.identity, permissions: v } ]);
+				C.SpaceParticipantPermissionsChange(space, [ { identity: item.identity, permissions: v } ], message => {
+					if (message.error.code) Preview.toastShow({ text: translate('marginPermissionFailed') });
+				});
 			};
 
 			analytics.event(isNew ? 'ApproveInviteRequest' : 'ChangeSpaceMemberPermissions', { type: v });

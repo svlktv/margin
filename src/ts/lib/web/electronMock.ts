@@ -124,7 +124,7 @@ class ElectronMock {
 		return {
 			theme: '',
 			zoom: 0,
-			interfaceLang: 'en-US',
+			interfaceLang: 'ru-RU',
 			languages: [],
 			hideTray: false,
 			showMenuBar: true,
@@ -290,7 +290,11 @@ class ElectronMock {
 		};
 		handlers.set('setUserDataPath', configHandler);
 		handlers.set('setChannel', configHandler);
-		handlers.set('setInterfaceLang', configHandler);
+		handlers.set('setInterfaceLang', ([ interfaceLang ]) => {
+			configHandler([ { interfaceLang } ]);
+			window.location.reload();
+			return true;
+		});
 
 		// No-op handlers that return true
 		const noopTrue = () => true;

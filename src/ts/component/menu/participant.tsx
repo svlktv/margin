@@ -1,3 +1,4 @@
+import { isCommonSpace } from 'Lib/commonSpace';
 import React, { forwardRef, useRef, useState, useEffect } from 'react';
 import { ObjectName, ObjectDescription, Label, IconObject, EmptySearch, Button, Loader } from 'Component';
 import * as I from 'Interface';
@@ -15,7 +16,7 @@ const MenuParticipant = forwardRef<I.MenuRef, I.Menu>((props: I.Menu, ref: any) 
 	const showButton = (oneToOne && oneToOne.targetSpaceId != space) || !oneToOne || (object.identity == account.id);
 	const globalName = object.globalName || U.String.shortMask(object.identity, 6);
 	const member = U.Space.getParticipant(U.Space.getParticipantId(space, object.identity));
-	const canRemove = member && member.isActive && (object.identity != account.id) &&
+	const canRemove = !isCommonSpace(space) && member && member.isActive && (object.identity != account.id) &&
 		U.Space.canMyParticipantModerate() && U.Space.canManageParticipant(member);
 
 	let text = '';

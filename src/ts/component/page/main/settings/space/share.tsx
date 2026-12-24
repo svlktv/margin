@@ -1,3 +1,4 @@
+import { isCommonSpace } from 'Lib/commonSpace';
 import React, { forwardRef, useState, useRef, useEffect } from 'react';
 import { Title, Label, Icon, Button, Switch, Filter, Error, UpsellBanner } from 'Component';
 import Members from './share/members';
@@ -21,9 +22,10 @@ const PageMainSettingsSpaceShare = forwardRef<I.PageRef, I.PageSettingsComponent
 
 	// Invite rights belong to the owner alone: admins add members and approve requests, but never
 	// see or change the link.
-	const canManageInvite = U.Space.canManageInvite() && (!limitReached || spaceview.isShared);
+	const common = isCommonSpace(space);
+	const canManageInvite = !common && U.Space.canManageInvite() && (!limitReached || spaceview.isShared);
 	const canToggleInvite = canManageInvite && isOnline && !isLocalNetwork;
-	const canAddMembers = U.Space.canMyParticipantModerate() && (!limitReached || spaceview.isShared);
+	const canAddMembers = !common && U.Space.canMyParticipantModerate() && (!limitReached || spaceview.isShared);
 	const hasLink = U.Space.hasVisibleInvite();
 	const isUnsafe = U.Space.isInviteUnsafe();
 
@@ -210,6 +212,7 @@ const PageMainSettingsSpaceShare = forwardRef<I.PageRef, I.PageSettingsComponent
 				)}
 			</div>
 
+			{common ? <Label className="description" text={translate('marginCommonSpaceRoles')} /> : null}
 			{canManageInvite ? (
 				<div id="sectionInvite" className="section sectionInvite">
 					<div className="inviteToggle">
