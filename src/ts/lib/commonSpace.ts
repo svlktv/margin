@@ -220,12 +220,21 @@ export function useCommonSpace (accountId: string) {
 				pending = false;
 			};
 		};
+		// Hidden editors still renew the worker lease (minimum idle timeout 30s).
+		const schedule = () => window.setInterval(check, document.hidden ? 18000 : 6000);
+		let timer = schedule();
+		const onVisibility = () => {
+			window.clearInterval(timer);
+			timer = schedule();
+			if (!document.hidden) void check();
+		};
 		void check();
-		const timer = window.setInterval(check, 6000);
+		document.addEventListener('visibilitychange', onVisibility);
 		window.addEventListener('online', check);
 		window.addEventListener('focus', check);
 		return () => {
 			window.clearInterval(timer);
+			document.removeEventListener('visibilitychange', onVisibility);
 			window.removeEventListener('online', check);
 			window.removeEventListener('focus', check);
 		};
