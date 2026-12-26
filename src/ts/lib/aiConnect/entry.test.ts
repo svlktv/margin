@@ -91,7 +91,7 @@ beforeEach(() => {
 	vi.stubGlobal('Renderer', { send });
 	vi.stubGlobal('Preview', { hideAll: () => {} });
 	vi.stubGlobal('Action', Action);
-	vi.stubGlobal('sidebar', { rightPanelClose: () => {} });
+	vi.stubGlobal('sidebar', { rightPanelClose: () => {}, closeCompactPanel: () => {} });
 	// The harness's analytics stub (h.events), with the routes the pages name
 	(globalThis as any).analytics.route = { deeplink: 'Deeplink' };
 });

@@ -117,15 +117,9 @@ class UtilFile {
 			icon = 'image';
 		};
 
-		for (const k in J.Constant.fileExtension) {
-			const el = J.Constant.fileExtension[k];
-			if (!U.Common.hasProperty(el, 'length')) {
-				continue;
-			};
-
-			if (el.includes(e)) {
-				icon = k;
-				break;
+		for (const category of [ 'image', 'video', 'audio', 'pdf' ]) {
+			if (J.Constant.fileExtension[category].includes(e)) {
+				return category;
 			};
 		};
 

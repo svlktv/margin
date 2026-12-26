@@ -1,3 +1,4 @@
+import { hostedWeb } from 'Lib/web/hosted';
 import React, { FC, useEffect, useRef } from 'react';
 import { IconObject, Label, ObjectName, Icon } from 'Component';
 import * as I from 'Interface';
@@ -122,7 +123,7 @@ const HeaderBanner: FC<Props> = ({
 	};
 
 	useEffect(() => {
-		if (type == I.BannerType.TemplateSelect) {
+		if (!hostedWeb && (type == I.BannerType.TemplateSelect)) {
 			Onboarding.start('templateSelect', isPopup);
 		};
 	}, []);

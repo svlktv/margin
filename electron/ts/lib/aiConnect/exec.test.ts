@@ -259,8 +259,8 @@ describe('runCli', () => {
 
 		return {
 			...real,
-			vars: { SHELL: '/bin/zsh' },
-			run: (file, args, opts) => (file == '/bin/zsh')
+			vars: { SHELL: '/bin/sh' },
+			run: (file, args, opts) => (file == '/bin/sh')
 				? Promise.resolve({ code: 0, stdout: Object.entries(labels).map(([ k, v ]) => `${k}=${v}`).join('\n') + '\n' })
 				: real.run(file, args, opts),
 		};

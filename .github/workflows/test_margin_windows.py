@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 
+import psutil
 from argon2 import PasswordHasher
 from cryptography import x509
 from cryptography.fernet import Fernet
@@ -74,6 +75,32 @@ def serve(root, password, login, account):
     return server
 
 
+def measure_idle(pid):
+    """Sample the installed client and its WebView2 tree on the account page."""
+    parent = psutil.Process(pid)
+
+    def sample():
+        metrics = {}
+        for process in [parent, *parent.children(recursive=True)]:
+            try:
+                cpu = process.cpu_times()
+                metrics[process.pid] = (cpu.user + cpu.system, process.memory_info().private)
+            except psutil.NoSuchProcess:
+                continue
+        return metrics
+
+    time.sleep(5)
+    before = sample()
+    start = time.monotonic()
+    time.sleep(30)
+    after = sample()
+    elapsed = time.monotonic() - start
+    cpu = sum(after[key][0] - before[key][0] for key in after.keys() & before.keys())
+    private = sum(memory for _, memory in after.values())
+    print(f"Margin account idle: {len(after)} processes, {private / 2**20:.1f} MiB private bytes, "
+          f"{100 * cpu / elapsed:.2f}% of one CPU over {elapsed:.1f}s")
+
+
 def test_login(executable):
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
@@ -112,6 +139,7 @@ def test_login(executable):
             try:
                 if not account.wait(30):
                     raise RuntimeError("Saved server and account did not reopen")
+                measure_idle(process.pid)
                 print("Margin restart with saved address and account passed")
             finally:
                 process.terminate()

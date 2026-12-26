@@ -31,6 +31,12 @@ const walk = (dir: string): string[] => {
 };
 
 const read = (rel: string): string => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+// Margin ships the Tauri installer. Run upstream packaging checks when its workflows are present.
+const hasWorkflow = (file: string) => fs.existsSync(path.join(ROOT, file));
+const release = '.github/workflows/build.yml';
+const nightly = '.github/workflows/nightly.yml';
+const workflows = [ release, nightly ];
+const packagingTest = test.skipIf(!workflows.every(hasWorkflow));
 const stepsOf = (file: string): any[] => {
 	const jobs: any[] = Object.values(YAML.parse(read(file)).jobs);
 	return jobs.find(j => (j.steps || []).some((s: any) => s.name == 'Build frontend')).steps;
@@ -204,7 +210,7 @@ describe('where the forwarder comes from, and when it is signed', () => {
 		expect(ci).toMatch(/if \[\[ ! -f "anytype-mcp-release\$MCP_EXT" \]\]; then[\s\S]*?exit 1/);
 	});
 
-	test.each([ '.github/workflows/build.yml', '.github/workflows/nightly.yml' ])('%s: the macOS identity is imported and the forwarder signed before the frontend build; the bundle is signed; the packages are verified', file => {
+	packagingTest.each(workflows)('%s: the macOS identity is imported and the forwarder signed before the frontend build; the bundle is signed; the packages are verified', file => {
 		const steps = stepsOf(file);
 		const at = (name: string) => steps.findIndex(s => s.name == name);
 		const build = steps[at('Build frontend')];
@@ -294,7 +300,7 @@ describe('where the forwarder comes from, and when it is signed', () => {
 		};
 	});
 
-	test.each([ '.github/workflows/build.yml', '.github/workflows/nightly.yml' ])('Q9: %s verifies exactly the Linux package its job builds, and Linux is gated in afterPack before anything is published', file => {
+	packagingTest.each(workflows)('Q9: %s verifies exactly the Linux package its job builds, and Linux is gated in afterPack before anything is published', file => {
 		const steps = stepsOf(file);
 		const pack: string = steps.find(s => s.name == 'Package and publish Other').run;
 		const verify: string = steps.find(s => s.name == 'Verify the packaged forwarder Linux').run;
@@ -306,7 +312,7 @@ describe('where the forwarder comes from, and when it is signed', () => {
 		expect(read('electron/hook/afterpack.js')).toMatch(/async function \(context\) \{\s*(\/\/[^\n]*\n\s*)*await require\('\.\/verify-forwarder\.js'\)\.verifyLinux\(context\);[\s\S]*ELECTRON_SKIP_SENTRY/);
 	});
 
-	test('UNSIGNED: releases and nightlies require the bundle; signing, its step and the signed-bundle check follow the repository variable (MCPB_SIGN_REQUIRED; NIGHTLY_MCPB_SIGN_REQUIRED for nightlies)', () => {
+	packagingTest('UNSIGNED: releases and nightlies require the bundle; signing, its step and the signed-bundle check follow the repository variable (MCPB_SIGN_REQUIRED; NIGHTLY_MCPB_SIGN_REQUIRED for nightlies)', () => {
 		const step = (steps: any[], name: string) => steps.find(s => s.name == name);
 
 		for (const [ file, on, tag ] of [
@@ -335,7 +341,7 @@ describe('where the forwarder comes from, and when it is signed', () => {
 		expect(read('electron/hook/verify-forwarder.js')).toMatch(/requireBundle: \(process\.env\.FORWARDER_SIGN_REQUIRED == '1'\) \|\| \(process\.env\.MCPB_SIGN_REQUIRED == '1'\),\s*requireBundleSigned: process\.env\.MCPB_SIGN_REQUIRED == '1'/);
 	});
 
-	test('S11: the nightly .mcpb signature follows the switch; on macOS the Azure secrets reach only the step that signs the bundle', () => {
+	packagingTest('S11: the nightly .mcpb signature follows the switch; on macOS the Azure secrets reach only the step that signs the bundle', () => {
 		const SWITCH = "vars.NIGHTLY_MCPB_SIGN_REQUIRED == '1'";
 		const AZURE = [ 'AZURE_KEY_VAULT_URI', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET', 'AZURE_CERT_NAME', 'AZURE_TENANT_ID' ];
 		const nightly = stepsOf('.github/workflows/nightly.yml');
@@ -362,7 +368,7 @@ describe('where the forwarder comes from, and when it is signed', () => {
 		};
 	});
 
-	test.each([ '.github/workflows/build.yml', '.github/workflows/nightly.yml' ])('S12: %s runs the real store-folder check on the Windows job, with the forwarder the build just signed', file => {
+	packagingTest.each(workflows)('S12: %s runs the real store-folder check on the Windows job, with the forwarder the build just signed', file => {
 		const steps = stepsOf(file);
 		const step = steps.find(s => s.name == 'Check the forwarder\'s store folders Windows');
 
@@ -381,7 +387,7 @@ describe('where the forwarder comes from, and when it is signed', () => {
 		expect(text).toMatch(/syncEndpoint\(env[\s\S]*endpointVerdict\(env, copy\)/);
 	});
 
-	test.each([ '.github/workflows/build.yml', '.github/workflows/nightly.yml' ])('T4: %s runs the Windows store check after the forwarder was signed and before any step that publishes', file => {
+	packagingTest.each(workflows)('T4: %s runs the Windows store check after the forwarder was signed and before any step that publishes', file => {
 		const steps = stepsOf(file);
 		const at = (name: string) => steps.findIndex(s => s.name == name);
 		const check = at('Check the forwarder\'s store folders Windows');
@@ -397,7 +403,7 @@ describe('where the forwarder comes from, and when it is signed', () => {
 		expect(read('scripts/prepare-forwarder.js')).toMatch(/files\['win32-x64'\] = main/);
 	});
 
-	test('the release workflow no longer ships the loose forwarder next to the installers', () => {
+	test.skipIf(!hasWorkflow(release))('the release workflow no longer ships the loose forwarder next to the installers', () => {
 		const cleanup = stepsOf('.github/workflows/build.yml').find(s => s.name == 'Cleanup artifacts Windows');
 
 		expect(cleanup.run).toContain('rm dist/anytype-mcp.exe');

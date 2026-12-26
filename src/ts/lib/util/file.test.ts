@@ -1,6 +1,20 @@
-import { describe, it, expect } from 'vitest';
+import Relation from 'Lib/relation';
+import Constant from 'json/constant';
+import UtilString from './string';
+import UtilCommon from './common';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import UtilFile from './file';
 import * as I from 'Interface';
+
+beforeEach(() => {
+	vi.stubGlobal('J', { Constant });
+	vi.stubGlobal('U', { String: UtilString, Common: UtilCommon });
+	vi.stubGlobal('Relation', Relation);
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
 
 describe('UtilFile', () => {
 

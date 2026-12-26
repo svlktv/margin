@@ -325,7 +325,6 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 	const general = translate('marginDeskGeneral');
 	const queueName = (id: string) => queues.find(item => item.id === id)?.name || general;
 	const [ newPriority, setNewPriority ] = useState(drafts.ticket.priority);
-	const [ afterSend, setAfterSend ] = useState('');
 	const [ mode, setMode ] = useState<ReplyMode>('reply');
 	const [ replies, setReplies ] = useState<ReplyDrafts>(() => readReplies(id));
 	const internal = mode === 'note';
@@ -442,7 +441,6 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 		setDetailError('');
 		setShowActivity(false);
 		setMode('reply');
-		setAfterSend('');
 		setReplies(readReplies(id));
 		setDetailLoading(Boolean(id));
 		readerRef.current?.scrollTo(0, 0);
@@ -609,10 +607,7 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 	const settingsLabel = translate(user.role === 'admin' ? 'marginDeskUsers' : 'commonAppSettings');
 	const error = creating ? detailError : detailError || readError;
 	const hasDraft = !!draft.body.trim();
-	const canTransition = canResolve && !internal && hasDraft;
-	useEffect(() => {
-		if (!canTransition) setAfterSend('');
-	}, [ canTransition ]);
+	const canTransition = canResolve && !internal;
 	const replyHint = staff ? 'marginDeskStaffReply' : 'marginDeskReply';
 	const changeStatus = (status: string) => {
 		if ((status === 'done' || status === 'waiting_response') && replies.reply?.body.trim()) {
@@ -920,6 +915,8 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 					{canReply && !creating ? <form ref={composer} className="deskComposer" onSubmit={event => {
 						event.preventDefault();
 						const target = visible.id;
+						const submitter = (event.nativeEvent as SubmitEvent).submitter;
+						const afterSend = submitter?.getAttribute('value');
 						const transition = canTransition && afterSend ? { status: afterSend, revision: visible.revision } : {};
 						if (pending || !hasDraft || (internal && !staff)) return;
 						const content = messageContent(draft.parts);
@@ -935,7 +932,6 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 							if (currentId.current === target) {
 								detailVersion.current++;
 								setTicket(data);
-								setAfterSend('');
 								setReplies(remaining);
 								setSent(value => value + 1);
 								requestAnimationFrame(() => { if (readerRef.current) readerRef.current.scrollTop = readerRef.current.scrollHeight; });
@@ -960,15 +956,17 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 								{attachButton}
 								{internal ? <span className="deskNoteVisibility">{translate('marginDeskInternal')}</span> : null}
 								<div className="deskComposerActions">
-									{canTransition ? <DeskSelect label={translate('marginDeskAfterSend')} value={afterSend}
-										onChange={setAfterSend} disabled={pending} options={[
-											{ id: '', name: translate('marginDeskKeepStatus') },
-											{ id: 'waiting_response', name: translate('marginDeskAsk') },
-											{ id: 'done', name: translate('marginDeskResolve') },
-										]} /> : null}
 									<button className="button black size28" type="submit" disabled={!hasDraft}>
 										{translate(internal ? 'marginDeskAddNote' : 'marginDeskSend')}
 									</button>
+									{canTransition ? <>
+										<button className="button blank size28" type="submit" value="waiting_response" disabled={!hasDraft}>
+											{translate('marginDeskSendAndAsk')}
+										</button>
+										<button className="button blank size28" type="submit" value="done" disabled={!hasDraft}>
+											{translate('marginDeskSendAndResolve')}
+										</button>
+									</> : null}
 								</div>
 							</div>
 						</fieldset>

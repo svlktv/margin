@@ -71,7 +71,7 @@
 		.resize-h { right: -12px; }
 	}
 
-	.subPageWrapper.isClosed {
+	.pageWrapper.isClosed, .subPageWrapper.isClosed {
 		.resize-h { display: none; }
 	}
 

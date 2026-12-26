@@ -1,4 +1,7 @@
+import Common from './common';
 import { describe, it, expect } from 'vitest';
+
+const U = { Common };
 
 describe('UtilCommon', () => {
 

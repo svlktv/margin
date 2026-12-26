@@ -8,19 +8,35 @@ import path from 'path';
 import { expect, test } from 'vitest';
 import YAML from 'yaml';
 
-const text = fs.readFileSync(path.resolve(__dirname, '../../../../.github/workflows/build.yml'), 'utf8');
-const workflow = YAML.parse(text);
-const steps: any[] = workflow.jobs.release.steps;
+const directory = path.resolve(__dirname, '../../../../.github/workflows');
+const build = path.join(directory, 'build.yml');
+
+test('Margin verifies the Windows installer checksum before launching it with read-only permissions', () => {
+	const workflow = YAML.parse(fs.readFileSync(path.join(directory, 'windows-team.yml'), 'utf8'));
+	expect(workflow.permissions).toEqual({ contents: 'read' });
+	const steps = workflow.jobs.launch.steps;
+	const verify = steps.findIndex(step => step.run?.includes('Get-FileHash'));
+	const launch = steps.findIndex(step => step.run?.includes('Start-Process $installer'));
+	expect(verify).toBeGreaterThanOrEqual(0);
+	expect(steps[verify].run).toContain('SHA256SUMS');
+	expect(steps[verify].run).toContain("throw 'Checksum mismatch'");
+	expect(launch).toBeGreaterThan(verify);
+});
+
+const hasElectronBuild = fs.existsSync(build);
+const electronTest = test.skipIf(!hasElectronBuild);
+const text = hasElectronBuild ? fs.readFileSync(build, 'utf8') : '';
+const steps: any[] = hasElectronBuild ? YAML.parse(text).jobs.release.steps : [];
 const step = (name: string) => steps.find(s => s.name == name);
 const TAG = "startsWith(github.ref, 'refs/tags/v')";
 
-test('Z14: no .mcpb key is written anywhere: no PEM step, no MCPB_SIGN_* secret, no key file', () => {
+electronTest('Z14: no .mcpb key is written anywhere: no PEM step, no MCPB_SIGN_* secret, no key file', () => {
 	expect(step('Prepare .mcpb signing files')).toBeUndefined();
 	expect(step('Remove .mcpb signing files')).toBeUndefined();
 	expect(text).not.toMatch(/MCPB_SIGN_(CERT|KEY|FINGERPRINT)|mcpb-sign\/|MCPB_(CERT|KEY)_PEM/);
 });
 
-test('Z14: only tag builds sign the bundle, in a step of their own; on macOS that is the one step with the Azure secrets', () => {
+electronTest('Z14: only tag builds sign the bundle, in a step of their own; on macOS that is the one step with the Azure secrets', () => {
 	const AZURE = [ 'AZURE_KEY_VAULT_URI', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET', 'AZURE_CERT_NAME', 'AZURE_TENANT_ID' ];
 	const sign = step('Sign the Claude Desktop bundle');
 
@@ -34,7 +50,7 @@ test('Z14: only tag builds sign the bundle, in a step of their own; on macOS tha
 	};
 });
 
-test('UNSIGNED: the release signs the bundle only with the repository variable MCPB_SIGN_REQUIRED on; off, no macOS step gets an Azure secret', () => {
+electronTest('UNSIGNED: the release signs the bundle only with the repository variable MCPB_SIGN_REQUIRED on; off, no macOS step gets an Azure secret', () => {
 	const ON = "vars.MCPB_SIGN_REQUIRED == '1'";
 	const AZURE = [ 'AZURE_KEY_VAULT_URI', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET', 'AZURE_CERT_NAME', 'AZURE_TENANT_ID' ];
 

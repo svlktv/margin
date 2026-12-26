@@ -5,6 +5,15 @@ import UtilCommon from './common';
 import UtilString from './string';
 import * as I from 'Interface';
 
+beforeEach(() => {
+	vi.stubGlobal('J', { Constant });
+	vi.stubGlobal('U', { String: UtilString, Common: UtilCommon });
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
+
 describe('UtilEmbed', () => {
 
 	describe('getProcessorByUrl', () => {
@@ -354,15 +363,6 @@ describe('UtilEmbed', () => {
 	});
 
 	describe('getLinkTarget', () => {
-		beforeEach(() => {
-			vi.stubGlobal('J', { Constant });
-			vi.stubGlobal('U', { String: UtilString, Common: UtilCommon });
-		});
-
-		afterEach(() => {
-			vi.unstubAllGlobals();
-		});
-
 		it('should open web links, taking links without a scheme as web links', () => {
 			expect(UtilEmbed.getLinkTarget('https://example.com/a')).toBe('https://example.com/a');
 			expect(UtilEmbed.getLinkTarget('mailto:a@example.com')).toBe('mailto:a@example.com');

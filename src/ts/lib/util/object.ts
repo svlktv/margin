@@ -503,6 +503,9 @@ class UtilObject {
 		} else
 		if (this.isTypeLayout(layout)) {
 			name = withPlural ? object.pluralName || object.name : object.name || object.pluralName;
+			if ((object.uniqueKey === J.Constant.typeKey.participant) && /^space members?$/i.test(name)) {
+				name = translate(withPlural ? 'marginSpaceMembers' : 'marginSpaceMember');
+			};
 		} else {
 			name = object.name;
 		};

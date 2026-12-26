@@ -250,7 +250,7 @@ $transition: 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 	.deskReplyModes .icon { color: inherit; }
 	.deskNoteVisibility { @include text(small); color: var(--color-text-secondary); }
 	.deskComposerActions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; margin-left: auto; }
-	.deskComposerActions .deskSelect { @include text(small); }
+	.deskComposerActions .button { max-width: 100%; height: auto; min-height: 28px; white-space: normal; }
 
 	.deskDocument { display: flex; align-items: center; gap: 2px; width: fit-content; max-width: 100%; margin-top: 6px; }
 	.deskText .deskDocument { display: inline-flex; margin-top: 0; vertical-align: middle; }

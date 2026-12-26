@@ -1,6 +1,18 @@
-import { describe, it, expect } from 'vitest';
+import Constant from 'json/constant';
+import UtilString from './string';
+import UtilCommon from './common';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as I from 'Interface';
 import UtilDate from './date';
+
+beforeEach(() => {
+	vi.stubGlobal('J', { Constant });
+	vi.stubGlobal('U', { String: UtilString, Common: UtilCommon, Date: UtilDate });
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
 
 describe('UtilDate', () => {
 
