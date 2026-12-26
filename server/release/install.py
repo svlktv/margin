@@ -242,7 +242,7 @@ PORTAL = "margin-team-portal:0.2"
 STATE = [".env", "config", "sync/.env", "sync/etc", "sync/storage"]
 
 
-VERSION = "0.2.6"
+VERSION = "0.2.7"
 BOOTSTRAP = Path(sys.argv[0]).name == "margin-update"
 DATA = ROOT.with_name(ROOT.name + "-data")
 

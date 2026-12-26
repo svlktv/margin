@@ -97,6 +97,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 	const timeoutFilter = useRef(0);
 	const timeoutClick = useRef(0);
 	const timeoutText = useRef(0);
+	const reportedSelection = useRef<I.FocusState>(null);
 	const pendingSavesRef = useRef(0);
 	const sentTextsRef = useRef<string[]>([]);
 	const preventMenu = useRef(false);
@@ -904,7 +905,15 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 			return;
 		};
 
-		focus.set(id, range);
+		// Selection changes already report the caret. Only reuse that exact focus
+		// state for the next character, never a position cached by onInput.
+		const previous = reportedSelection.current;
+		reportedSelection.current = null;
+		const sameCaret = previous && (previous === focus.state) && (previous.focused === id) &&
+			(previous.range.from === range.from) && (previous.range.to === range.to);
+		if (!sameCaret || (key.length !== 1) || e.ctrlKey || e.metaKey || e.altKey) {
+			focus.set(id, range);
+		};
 
 		if (!keyboard.isSpecial(e)) {
 			placeholderHide();
@@ -1256,7 +1265,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 		onKeyUp(e, value, marksRef.current, range, props);
 
 		if (!keyboard.isSpecial(e) && !keyboard.withCommand(e)) {
-			focus.scroll(isPopup, id);
+			focus.scroll(isPopup, id, editableRef.current?.getNode());
 		};
 	};
 
@@ -1675,9 +1684,8 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 
 		const ids = selection?.getForClick('', false, true) || [];
 		const range = getRange();
-		const value = getTextValue();
-
 		focus.set(block.id, range);
+		reportedSelection.current = focus.state;
 		publishPresence(range);
 
 		if (readonly || S.Menu.isOpen('selectPasteUrl')) {
@@ -1696,6 +1704,7 @@ const BlockText = forwardRef<I.BlockRef, Props>((props, ref) => {
 		};
 
 		keyboard.setFocus(true);
+		const value = getTextValue();
 		S.Menu.closeAll([ 'blockAdd', 'blockMention' ]);
 
 		S.Common.setTimeout('blockContext', 150, () => {

@@ -926,6 +926,18 @@ describe('Mark', () => {
 	});
 
 	describe('fromHtml', () => {
+		it('parses Markdown in plain text without creating a DOM tree', () => {
+			const clean = vi.spyOn(Mark, 'cleanHtml');
+			try {
+				const result = Mark.fromHtml('Текст **жирный**', []);
+				expect(clean).not.toHaveBeenCalled();
+				expect(result.text).toBe('Текст жирный');
+				expect(result.marks).toMatchObject([ { type: I.MarkType.Bold, range: { from: 6, to: 12 } } ]);
+			} finally {
+				clean.mockRestore();
+			};
+		});
+
 		it('should keep user-typed <a> as literal text (JS-7238)', () => {
 			const result = Mark.fromHtml('typed &lt;a&gt; tag', []);
 

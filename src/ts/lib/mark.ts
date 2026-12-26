@@ -634,6 +634,11 @@ class Mark {
 	 * @returns {I.FromHtmlResult} The parsed result.
 	 */
 	fromHtml(html: string, restricted: I.MarkType[]): I.FromHtmlResult {
+		if (html && !/[<>&\u200B\r\u0000]/.test(html) && !html.includes('data-range=') && !html.includes('contenteditable=')) {
+			const parsed = this.fromUnicode(html, [], false);
+			return this.fromMarkdown(parsed.text, parsed.marks, restricted, parsed.adjustMarks, parsed.updatedValue);
+		};
+
 		RE_HTML_TAGS.lastIndex = 0;
 		const rh = RE_HTML_TAGS;
 		const rp = RE_DATA_PARAM;

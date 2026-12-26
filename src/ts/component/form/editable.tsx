@@ -115,9 +115,10 @@ const Editable = forwardRef<EditableRefProps, Props>(({
 	};
 
 	const getTextValue = (): string => {
-		const obj = Mark.cleanHtml(editableRef.current?.innerHTML || '');
-
-		let t = String(obj.innerText || '');
+		const node = editableRef.current;
+		// Text-only edits need no HTML serialization or detached DOM tree.
+		let t = node?.childElementCount ? Mark.cleanHtml(node.innerHTML).innerText :
+			(node?.textContent || '').replace(/\u00a0/g, ' ').replace(/\r\n?/g, '\n');
 		if (t == '\n') {
 			t = '';
 		};

@@ -189,12 +189,12 @@ class Focus {
 	 * @param {boolean} isPopup - Whether the context is a popup.
 	 * @param {string} id - The block ID to scroll to.
 	 */
-	scroll (isPopup: boolean, id: string) {
+	scroll (isPopup: boolean, id: string, containerNode?: HTMLElement) {
 		if (!id) {
 			return;
 		};
 
-		const node = U.Dom.select(`.focusable.c${U.Common.esc(id)}`);
+		const node = U.Dom.select(`.focusable.c${U.Common.esc(id)}`, containerNode);
 		if (!node) {
 			return;
 		};
