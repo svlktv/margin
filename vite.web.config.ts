@@ -146,6 +146,12 @@ function webUploadPlugin(): Plugin {
 export default defineConfig(({ mode }) => {
 	const webPort = parseInt(process.env.WEB_PORT || '3030', 10);
 	const hosted = mode === 'hosted';
+	const serverVersion = hosted
+		? fs.readFileSync(path.resolve(__dirname, 'server/release/install.py'), 'utf8').match(/^VERSION = "(\d+\.\d+\.\d+)"$/m)?.[1]
+		: undefined;
+	if (hosted && !serverVersion) {
+		throw new Error('Missing Margin Server release version');
+	}
 	const desktop = mode === 'desktop';
 	const margin = hosted || desktop;
 	const outDir = desktop ? 'dist-desktop' : 'dist-web';
@@ -201,6 +207,7 @@ export default defineConfig(({ mode }) => {
 			'IMPORT_AI_ANYTYPE_TOKEN': JSON.stringify(process.env.IMPORT_AI_ANYTYPE_TOKEN || ''),
 			'process.env': '{}',
 			'__IS_WEB__': 'true',
+			'__MARGIN_WEB_VERSION__': JSON.stringify(serverVersion || '0.0.0-web'),
 		},
 
 		css: {

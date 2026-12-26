@@ -572,7 +572,6 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 	const mine = visible?.assignee === user.id;
 	const completed = visible?.status === 'done';
 	const canClaim = staff && visible && !visible.assignee && !completed && (visible.status !== 'closed');
-	const canResolve = mine && visible?.allowedStatuses.includes('done');
 	const transitions = visible?.allowedStatuses || [];
 	const filtered = query.trim() || direction || status || unassigned || (view !== 'all');
 	const statuses = deskStatuses.filter(value => {
@@ -607,7 +606,6 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 	const settingsLabel = translate(user.role === 'admin' ? 'marginDeskUsers' : 'commonAppSettings');
 	const error = creating ? detailError : detailError || readError;
 	const hasDraft = !!draft.body.trim();
-	const canTransition = canResolve && !internal;
 	const replyHint = staff ? 'marginDeskStaffReply' : 'marginDeskReply';
 	const changeStatus = (status: string) => {
 		if ((status === 'done' || status === 'waiting_response') && replies.reply?.body.trim()) {
@@ -915,16 +913,13 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 					{canReply && !creating ? <form ref={composer} className="deskComposer" onSubmit={event => {
 						event.preventDefault();
 						const target = visible.id;
-						const submitter = (event.nativeEvent as SubmitEvent).submitter;
-						const afterSend = submitter?.getAttribute('value');
-						const transition = canTransition && afterSend ? { status: afterSend, revision: visible.revision } : {};
 						if (pending || !hasDraft || (internal && !staff)) return;
 						const content = messageContent(draft.parts);
 						const error = contentError(draft.body, content.documents);
 						if (error) return setDetailError(error);
 						void mutate(async () => {
 							const { data } = await submit('/tickets/' + target + '/replies', draftKey(target) + mode, {
-								...transition, body: draft.body, ...content, internal,
+								body: draft.body, ...content, internal,
 							});
 							const remaining = { ...drafts.replies.get(target) };
 							delete remaining[mode];
@@ -959,14 +954,6 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 									<button className="button black size28" type="submit" disabled={!hasDraft}>
 										{translate(internal ? 'marginDeskAddNote' : 'marginDeskSend')}
 									</button>
-									{canTransition ? <>
-										<button className="button blank size28" type="submit" value="waiting_response" disabled={!hasDraft}>
-											{translate('marginDeskSendAndAsk')}
-										</button>
-										<button className="button blank size28" type="submit" value="done" disabled={!hasDraft}>
-											{translate('marginDeskSendAndResolve')}
-										</button>
-									</> : null}
 								</div>
 							</div>
 						</fieldset>

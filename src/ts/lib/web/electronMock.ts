@@ -7,6 +7,8 @@ import { teamServer, teamProfile, uploadHostedFile } from './hosted';
 import { desktopBuild, hostedWeb, hostedDataPath } from './hosted';
 import { productName } from '../productBrand';
 
+declare const __MARGIN_WEB_VERSION__: string;
+
 /**
  * Upload a file to the dev server and get a real filesystem path.
  * The dev server writes the file to a temp directory that the backend can access.
@@ -363,7 +365,7 @@ class ElectronMock {
 	}
 
 	version = {
-		app: '0.0.0-web',
+		app: typeof __MARGIN_WEB_VERSION__ === 'string' ? __MARGIN_WEB_VERSION__ : '0.0.0-web',
 		os: `${navigator.platform} (Web)`,
 		system: navigator.userAgent,
 		device: 'Web Browser',

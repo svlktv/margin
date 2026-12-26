@@ -140,6 +140,10 @@ $transition: 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 	.deskReaderActions { grid-column: 3; justify-content: flex-end; flex-wrap: wrap; }
 	.deskBack .icon { transform: rotate(180deg); }
 	.deskReaderScroll { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+	.deskReaderScroll:has(+ .deskReaderFooter .deskComposer) {
+		scroll-padding-bottom: 32px;
+		mask-image: linear-gradient(to bottom, black calc(100% - 32px), transparent);
+	}
 	.deskReaderScroll > * { flex-shrink: 0; }
 	.deskReaderFooter, .deskReaderScroll { scrollbar-gutter: stable; }
 	.deskReaderFooter { flex: none; max-height: 55%; overflow-y: auto; background: var(--color-bg-primary); }
@@ -227,6 +231,8 @@ $transition: 0.15s cubic-bezier(0.22, 1, 0.36, 1);
 	.deskComposer { flex: none; width: calc(100% - 64px); max-width: 704px; margin: 0 auto; padding: 8px 0 16px; }
 	.deskComposerInner { min-width: 0; margin: 0; padding: 10px 12px 8px; border: 0; border-radius: 16px; background: var(--color-shape-highlight-light); box-shadow: inset 0 0 0 1px var(--color-shape-secondary); transition: box-shadow $transition; }
 	.deskComposerInner:focus-within { box-shadow: inset 0 0 0 1px var(--color-shape-primary); }
+	.deskComposerInner:has(.editable:focus-visible) { box-shadow: inset 0 0 0 1px var(--color-system-accent-100); }
+	.deskComposer .editable:focus-visible { outline: none; }
 	.deskComposer .deskBlocks { @include text(common); min-height: 44px; max-height: clamp(44px, 55dvh - 148px, 200px); overflow-y: auto; }
 	.deskComposer .block:only-child .editable { min-height: 44px; }
 	.deskBlocks { min-width: 0; overflow-wrap: anywhere; }
