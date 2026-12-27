@@ -6,9 +6,12 @@ base = Path("server/web/Caddyfile").read_text()
 base = base.replace("Referrer-Policy no-referrer", "Referrer-Policy strict-origin")
 start = base.index("\thandle {\n\t\troute {")
 end = base.index("\t\t\t@invalid", start)
-base = base[:start] + """	@loginAssets path /css/style.css /img/logo/margin.png
+base = base[:start] + """	@loginAssets path /css/style.css /img/logo/margin.png /assets/margin-*.png /assets/*.woff2 /assets/*.woff /assets/*.ttf
 	handle @loginAssets {
-		file_server
+		header Cache-Control "private, no-cache"
+		file_server {
+			precompressed gzip
+		}
 	}
 	@portal path /team/*
 	handle @portal {
@@ -44,4 +47,12 @@ base = base.replace("header_up Host 127.0.0.1:31008", """header_up Host 127.0.0.
 						keepalive off
 					}""")
 assert base.count("margin-vault-") == 3 and "basic_auth" not in base
+base = base.replace("			try_files {path} /index.html", """			@bundle path /js/* /assets/*
+			handle @bundle {
+				header Cache-Control "private, no-cache"
+				file_server {
+					precompressed gzip
+				}
+			}
+			try_files {path} /index.html""")
 Path(sys.argv[1]).write_text(base)

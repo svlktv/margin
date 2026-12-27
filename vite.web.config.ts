@@ -237,7 +237,7 @@ export default defineConfig(({ mode }) => {
 			emptyOutDir: true,
 			sourcemap: false,
 			cssCodeSplit: false,
-			assetsInlineLimit: desktop ? 4096 : 10000000,
+			assetsInlineLimit: margin ? 4096 : 10000000,
 			commonjsOptions: {
 				include: [/dist\/lib\//, /node_modules\//],
 				transformMixedEsModules: true,
@@ -255,6 +255,10 @@ export default defineConfig(({ mode }) => {
 						return 'assets/[name]-[hash][extname]';
 					},
 					manualChunks(id) {
+						// Keep shared helpers out of the lazy Mermaid chunk on startup.
+						if (id.includes('vite/preload-helper') || id.includes('commonjsHelpers')) {
+							return 'helpers';
+						}
 						if (id.includes('dist/lib/pb/')) {
 							return 'protobuf';
 						}

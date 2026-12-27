@@ -15,6 +15,8 @@ cp dist/anytypeHelper "$out/bin/server"
 cp -R dist-web "$out/"
 sed -i 's/<head>/<head data-margin-team>/' "$out/dist-web/index.html"
 grep -q data-margin-team "$out/dist-web/index.html"
+# Compress large scripts and styles once instead of on every cold start.
+find "$out/dist-web/js" "$out/dist-web/css" -type f \( -name '*.js' -o -name '*.css' \) -size +64k -exec gzip -kn6 {} +
 cp server/release/private.yml "$out/sync/"
 # Bind to both internal interfaces while keeping the advertised Docker DNS names.
 sed -Ei 's/- %(ANY_SYNC_[A-Z0-9_]+)_ADDRESSES%/- 0.0.0.0:%\1_PORT%/' "$out"/sync/docker-generateconfig/etc/*.yml
