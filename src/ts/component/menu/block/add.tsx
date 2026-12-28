@@ -5,6 +5,7 @@ import * as I from 'Interface';
 import * as M from 'Model';
 import Storage from 'Lib/storage';
 import { focus } from 'Lib/focus';
+import { updateDraftText } from 'Lib/textDraft';
 
 const HEIGHT_ITEM = 32;
 const HEIGHT_SECTION = 42;
@@ -636,6 +637,7 @@ const MenuBlockAdd = forwardRef<I.MenuRef, I.Menu>((props, ref) => {
 		if (blockValueEl) {
 			blockValueEl.textContent = text;
 		};
+		updateDraftText(rootId, blockId, text);
 		U.Data.blockSetText(rootId, blockId, text, marks, true, cb);
 	};
 

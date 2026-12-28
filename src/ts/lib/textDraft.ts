@@ -49,6 +49,10 @@ function reportFailure (id: string, draft: Draft) {
 	Preview.toastShow({ text: translate('marginDraftFailed') });
 }
 
+export function updateDraftText (rootId: string, blockId: string, text: string) {
+	if (teamServer && pending.has(scope(rootId) + blockId)) captureText(rootId, blockId, text);
+}
+
 export function trackText (rootId: string, blockId: string, text: string) {
 	if (!teamServer) return;
 	const id = scope(rootId) + blockId;

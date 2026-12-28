@@ -687,7 +687,9 @@ class UtilData {
 		// whole-value last-writer-wins, so re-sending unchanged content can still
 		// destroy a concurrent peer edit on merge
 		if ((String(block.content.text || '') === text) && U.Common.compareJSON(block.content.marks || [], marks)) {
-			callBack?.({ error: { code: 0 } });
+			const unchanged = { error: { code: 0 } };
+			if (!this.textWrites.get(block)?.pending) trackText(rootId, blockId, text)?.(unchanged);
+			callBack?.(unchanged);
 			return;
 		};
 
