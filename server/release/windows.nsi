@@ -1,7 +1,7 @@
 Unicode true
 !include "MUI2.nsh"
 Name "Margin"
-OutFile "Margin-0.2.1-Windows-x64.exe"
+OutFile "Margin-0.2.2-Windows-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\Margin Team"
 RequestExecutionLevel user
 Icon "margin.ico"
