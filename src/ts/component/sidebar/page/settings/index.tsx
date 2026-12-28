@@ -36,7 +36,7 @@ const SidebarPageSettingsIndex = forwardRef<{}, I.SidebarPageComponent>((props, 
 	const cache = useRef(new CellMeasurerCache({ fixedHeight: true, defaultHeight: HEIGHT_ITEM }));
 
 	useEffect(() => {
-		if (isSpace) {
+		if (isSpace || teamServer) {
 			return;
 		};
 

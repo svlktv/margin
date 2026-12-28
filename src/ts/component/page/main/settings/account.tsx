@@ -114,7 +114,7 @@ const PageMainSettingsAccount = forwardRef<I.PageRef, I.PageSettingsComponent>((
 							<Icon name="menu/action/copy" className="copy" />
 						</div>
 
-						{U.Data.isAnytypeNetwork() ? <div className="upsellWrapper">
+						{!teamServer && U.Data.isAnytypeNetwork() ? <div className="upsellWrapper">
 							<div className="text">
 								<Icon />
 								<Title text={translate('membershipUpsellAnyIdTitle')} />
