@@ -84,6 +84,155 @@ fn app(directory: &TempDir) -> Router {
     router(store, vec![])
 }
 
+async fn reply_upload(
+    app: &Router,
+    ticket: &str,
+    key: &str,
+    reply: Value,
+    file: &[u8],
+) -> (StatusCode, Value) {
+    let mut body = format!(
+        "--margin-test\r\nContent-Disposition: form-data; name=\"reply\"\r\n\r\n{reply}\r\n\
+         --margin-test\r\nContent-Disposition: form-data; name=\"file\"; filename=\"screen.png\"\r\n\
+         Content-Type: image/png\r\n\r\n"
+    )
+    .into_bytes();
+    body.extend_from_slice(file);
+    body.extend_from_slice(b"\r\n--margin-test--\r\n");
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("{ROOT}{ticket}/replies/upload"))
+                .header("x-margin-desk-key", key)
+                .header("content-type", "multipart/form-data; boundary=margin-test")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+async fn download_reply_file(app: &Router, path: &str, key: &str) -> (StatusCode, Vec<u8>) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!("{ROOT}{path}"))
+                .header("x-margin-desk-key", key)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    if status == StatusCode::OK {
+        assert_eq!(response.headers()["content-disposition"], "attachment");
+        assert_eq!(
+            response.headers()["content-type"],
+            "application/octet-stream"
+        );
+        assert_eq!(response.headers()["cache-control"], "no-store");
+    }
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, bytes.to_vec())
+}
+
+#[tokio::test]
+async fn reply_files_follow_ticket_and_internal_note_permissions() {
+    let directory = TempDir::new().unwrap();
+    let desk = app(&directory);
+    let (_, owner) = user(&desk, "Author", "employee").await;
+    let (_, other) = user(&desk, "Other employee", "employee").await;
+    let (_, staff) = user(&desk, "Specialist", "specialist").await;
+    let issue = ticket(&desk, &owner, "A ticket").await;
+    let another_issue = ticket(&desk, &other, "Another ticket").await;
+    // This exceeds the ordinary JSON limit and exercises the upload route's larger body limit.
+    let image = vec![3; 128 * 1024];
+    let reply = json!({"body":"", "requestId": uuid::Uuid::new_v4().to_string()});
+    let (status, value) = reply_upload(&desk, &issue, &owner, reply.clone(), &image).await;
+    assert_eq!(status, StatusCode::OK);
+    let file = &value["data"]["replies"][0]["attachments"][0];
+    assert_eq!(file["name"], "screen.png");
+    assert_eq!(file["size"], image.len());
+    let id = file["id"].as_str().unwrap();
+    let path = format!("{issue}/files/{id}");
+    for key in [&owner, &staff] {
+        assert_eq!(
+            download_reply_file(&desk, &path, key).await,
+            (StatusCode::OK, image.clone())
+        );
+    }
+    assert_eq!(
+        download_reply_file(&desk, &path, &other).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        download_reply_file(&desk, &format!("{another_issue}/files/{id}"), &other)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+
+    let (status, repeated) = reply_upload(&desk, &issue, &owner, reply.clone(), &image).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(repeated["data"]["replies"], value["data"]["replies"]);
+    assert_eq!(
+        reply_upload(&desk, &issue, &owner, reply, b"different bytes")
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+
+    let note = json!({"body":"Internal note", "internal": true});
+    assert_eq!(
+        reply_upload(&desk, &issue, &owner, note.clone(), b"private")
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let (status, value) = reply_upload(&desk, &issue, &staff, note, b"private").await;
+    assert_eq!(status, StatusCode::OK);
+    let id = value["data"]["replies"][1]["attachments"][0]["id"]
+        .as_str()
+        .unwrap();
+    let path = format!("{issue}/files/{id}");
+    assert_eq!(
+        download_reply_file(&desk, &path, &staff).await,
+        (StatusCode::OK, b"private".to_vec())
+    );
+    assert_eq!(
+        download_reply_file(&desk, &path, &owner).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let (_, owner_view) = request(&desk, "GET", &issue, &owner, Value::Null).await;
+    assert_eq!(owner_view["data"]["replies"].as_array().unwrap().len(), 1);
+
+    drop(desk);
+    let reopened = app(&directory);
+    assert_eq!(
+        download_reply_file(&reopened, &path, &staff).await,
+        (StatusCode::OK, b"private".to_vec())
+    );
+}
+
+#[tokio::test]
+async fn oversized_reply_file_leaves_no_message() {
+    let directory = TempDir::new().unwrap();
+    let desk = app(&directory);
+    let (_, owner) = user(&desk, "Author", "employee").await;
+    let issue = ticket(&desk, &owner, "A ticket").await;
+    let file = vec![0; super::attachments::MAX_FILE_BYTES + 1];
+    let (status, _) = reply_upload(&desk, &issue, &owner, json!({"body":"Too large"}), &file).await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    let (_, view) = request(&desk, "GET", &issue, &owner, Value::Null).await;
+    assert_eq!(view["data"]["replies"], json!([]));
+}
+
 #[tokio::test]
 async fn privacy_covers_search_details_updates_and_notifications() {
     let directory = TempDir::new().unwrap();

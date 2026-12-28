@@ -145,7 +145,8 @@ const DeskUsers = ({ accountId, currentUser }: { accountId: string; currentUser:
 			</div>
 			<div hidden={section !== 'marginDeskUsers'}>
 				<h2>{translate('marginDeskUsers')}</h2>
-				{teamServer ? <a href="/team/account">{translate('marginManageAccount')}</a> : null}
+				{teamServer ? <button className="button blank size28" type="button"
+					onClick={() => Action.openSettings('spaceList', '')}>{translate('marginTeamStaff')}</button> : null}
 				<details><summary>{translate('marginDeskRole')}</summary><p>{translate('marginDeskRolesHelp')}</p></details>
 				{hostedWeb ? <p>{translate('marginDeskTeamHint')}</p> : <form className="deskUserForm" onSubmit={event => {
 					event.preventDefault();

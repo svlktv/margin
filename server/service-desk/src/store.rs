@@ -2,10 +2,11 @@ use std::path::Path;
 
 use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 
-use crate::{Fault, model::Data};
+use crate::{Fault, attachments::Upload, model::Data};
 
 // Each edit commits the ticket, history and corresponding notifications together.
 const DESK: TableDefinition<&str, &[u8]> = TableDefinition::new("desk_v1");
+const FILES: TableDefinition<&str, &[u8]> = TableDefinition::new("desk_reply_files_v1");
 
 pub struct Store {
     db: Database,
@@ -17,6 +18,7 @@ impl Store {
         let db = Database::create(path)?;
         let tx = db.begin_write()?;
         tx.open_table(DESK)?;
+        tx.open_table(FILES)?;
         tx.commit()?;
         Ok(Self {
             db,
@@ -47,8 +49,15 @@ impl Store {
     }
 
     pub fn write<T>(&self, action: impl FnOnce(&mut Data) -> Result<T, Fault>) -> Result<T, Fault> {
+        self.write_with_files(|data| Ok((action(data)?, Vec::new())))
+    }
+
+    pub fn write_with_files<T>(
+        &self,
+        action: impl FnOnce(&mut Data) -> Result<(T, Vec<Upload>), Fault>,
+    ) -> Result<T, Fault> {
         let tx = self.db.begin_write().map_err(Fault::database)?;
-        let result = {
+        let (result, uploads) = {
             let mut table = tx.open_table(DESK).map_err(Fault::database)?;
             let mut data = load(&table)?;
             // Enforce the deadline even between timer ticks, including concurrent reopens.
@@ -60,8 +69,32 @@ impl Store {
                 .map_err(Fault::database)?;
             result
         };
+        if !uploads.is_empty() {
+            let mut files = tx.open_table(FILES).map_err(Fault::database)?;
+            for upload in uploads {
+                files
+                    .insert(upload.meta.id.as_str(), upload.bytes.as_slice())
+                    .map_err(Fault::database)?;
+            }
+        }
         tx.commit().map_err(Fault::database)?;
         Ok(result)
+    }
+
+    pub fn read_file(
+        &self,
+        id: &str,
+        authorize: impl FnOnce(Data) -> Result<(), Fault>,
+    ) -> Result<Vec<u8>, Fault> {
+        let tx = self.db.begin_read().map_err(Fault::database)?;
+        let table = tx.open_table(DESK).map_err(Fault::database)?;
+        authorize(load(&table)?)?;
+        let files = tx.open_table(FILES).map_err(Fault::database)?;
+        let file = files
+            .get(id)
+            .map_err(Fault::database)?
+            .ok_or_else(Fault::missing)?;
+        Ok(file.value().to_vec())
     }
 }
 

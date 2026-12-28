@@ -8,6 +8,7 @@ export interface DeskPerson { id: string; name: string }
 export interface DeskUser extends DeskPerson { login?: string; librarySpaceId?: string; role: DeskRole; active: boolean }
 export interface DeskAccess { user: DeskUser; key: string }
 export interface DeskDocument { id: string; spaceId: string }
+export interface DeskAttachment { id: string; name: string; size: number }
 export interface DeskPart {
 	type: 'text';
 	style: number;
@@ -18,6 +19,7 @@ export interface DeskPart {
 }
 export interface DeskReply {
 	parts?: DeskPart[];
+	attachments?: DeskAttachment[];
 	author: DeskPerson; body: string; internal: boolean; documents: DeskDocument[]; createdAt: number;
 }
 export interface DeskEvent {
@@ -40,7 +42,7 @@ export interface DeskNotice {
 	id: number; ticketId: number; title?: string; kind: DeskNoticeKind; urgent?: boolean; status?: DeskStatus; read: boolean; createdAt: number;
 }
 export interface DeskConnection { origin: string; key: string }
-export interface DeskRequest { path: string; method?: 'GET' | 'POST' | 'PATCH'; body?: unknown }
+export interface DeskRequest { path: string; method?: 'GET' | 'POST' | 'PATCH'; body?: unknown; responseType?: 'blob' }
 export type DeskReminder = Pick<DeskSummary, 'id' | 'title'>;
 export interface DeskResponse<T> { needsReply?: DeskReminder[]; status: number; data?: T; next?: number; unread?: number }
 
@@ -70,18 +72,19 @@ export function requestTeamDesk<T> (accountId: string, request: DeskRequest, sig
 async function sendDesk<T> (origin: string, headers: Record<string, string>, credentials: RequestCredentials,
 	request: DeskRequest, signal: AbortSignal | undefined, transport: typeof fetch): Promise<DeskResponse<T>> {
 	const [ pathname ] = request.path.split('?');
-	if (!/^\/(?:me|session|common-spaces?|team-directory|queues|members|library|staff|tickets(?:\/\d+(?:\/(?:replies|participants|links))?)?|users(?:\/[a-f0-9-]+(?:\/access-key)?)?|notifications(?:\/\d+)?)$/.test(pathname)) {
+	if (!/^\/(?:me|session|common-spaces?|team-directory|queues|members|library|staff|tickets(?:\/\d+(?:\/(?:replies(?:\/upload)?|participants|links|files\/[a-f0-9]{32}))?)?|users(?:\/[a-f0-9-]+(?:\/access-key)?)?|notifications(?:\/\d+)?)$/.test(pathname)) {
 		throw new Error('path');
 	};
 	if (request.method && ![ 'GET', 'POST', 'PATCH' ].includes(request.method)) throw new Error('method');
+	const form = request.body instanceof FormData ? request.body : undefined;
 
 	const response = await transport(origin + '/api/service-desk/v1' + request.path, {
 		method: request.method || 'GET',
 		headers: {
 			...headers,
-			...(request.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+			...(!form && (request.body !== undefined) ? { 'Content-Type': 'application/json' } : {}),
 		},
-		body: request.body === undefined ? undefined : JSON.stringify(request.body),
+		body: form || (request.body === undefined ? undefined : JSON.stringify(request.body)),
 		redirect: 'error',
 		credentials,
 		cache: 'no-store',
@@ -89,6 +92,7 @@ async function sendDesk<T> (origin: string, headers: Record<string, string>, cre
 	});
 
 	if (!response.ok || response.status === 204) return { status: response.status };
+	if (request.responseType === 'blob') return { status: response.status, data: (await response.blob()) as T };
 	const content = await response.json();
 	return { status: response.status, data: content.data, next: content.next, unread: content.unread, needsReply: content.needsReply };
 }

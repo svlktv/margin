@@ -88,6 +88,7 @@ async fn connect(window: WebviewWindow, address: String) -> Result<(), &'static 
         .title("Margin")
         .inner_size(1240., 820.)
         .min_inner_size(480., 460.)
+        .disable_drag_drop_handler()
         .menu(menu)
         .on_navigation(move |next| next.origin() == origin)
         .on_new_window(|_, _| NewWindowResponse::Deny)

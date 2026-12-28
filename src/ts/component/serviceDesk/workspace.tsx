@@ -3,14 +3,15 @@ import { Icon, Loader } from 'Component';
 import * as I from 'Interface';
 import { hostedWeb } from 'Lib/web/hosted';
 import { callDesk, noticeText } from 'Lib/serviceDesk';
-import { deskPriorities, deskStatuses, type DeskReminder, type DeskPart, type DeskNotice, type DeskPerson,
+import { deskPriorities, deskStatuses, type DeskAttachment, type DeskReminder, type DeskPart, type DeskNotice, type DeskPerson,
 	type DeskQueue, type DeskSummary, type DeskTicket, type DeskUser } from 'Lib/serviceDeskProtocol';
 import { useQueueLayout } from './queueLayout';
 import { DeskDocumentLink, DeskText } from './documents';
 import { DeskBlocks, messageContent, type DeskBlockRef } from './blocks';
 
 type View = 'open' | 'all' | 'mine' | 'done' | 'notifications';
-type Draft = { body: string; parts: DeskPart[] };
+type DraftFile = { key: string; file: File };
+type Draft = { body: string; parts: DeskPart[]; files?: DraftFile[] };
 type ReplyMode = 'reply' | 'note';
 type ReplyDrafts = Partial<Record<ReplyMode, Draft>>;
 type Props = { needsReply?: DeskReminder[]; accountId: string; user: DeskUser; unread: number; entry?: string; id?: number };
@@ -21,6 +22,8 @@ const contentError = (text: string, documents: unknown[]) => {
 	return '';
 };
 const emptyDraft = (): Draft => ({ body: '', parts: [] });
+const MAX_REPLY_FILES = 5;
+const MAX_REPLY_FILE_BYTES = 10 * 1024 * 1024;
 // The session keeps the same user object until disconnect or a role change.
 const sessionDrafts = new WeakMap<DeskUser, { ticket: ReturnType<typeof emptyTicket>; replies: Map<number, ReplyDrafts> }>();
 const displayDate = (time: number) => new Date(time).toLocaleString(S.Common.interfaceLang, {
@@ -229,9 +232,9 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 	const [ team, setTeam ] = useState<DeskPerson[]>([]);
 	// Keep the same request id after an ambiguous network failure, including a tab reload.
 	const attempts = useRef(new Map<string, { payload: string; requestId: string }>());
-	const submit = async (path: string, key: string, body: object) => {
+	const submit = async (path: string, key: string, body: object, files: DraftFile[] = []) => {
 		const storageKey = 'desk-pending:' + key;
-		const payload = JSON.stringify(body);
+		const payload = JSON.stringify(files.length ? [ body, files.map(item => item.key) ] : body);
 		let attempt = attempts.current.get(key);
 		try {
 			attempt ||= JSON.parse(sessionStorage.getItem(storageKey) || 'null');
@@ -243,7 +246,16 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 				sessionStorage.setItem(storageKey, JSON.stringify(attempt));
 			} catch { /* Keep the in-memory receipt. */ }
 		};
-		const result = await callDesk<DeskTicket>(accountId, { path, method: 'POST', body: { ...body, requestId: attempt.requestId } });
+		const message = { ...body, requestId: attempt.requestId };
+		let form: FormData;
+		if (files.length) {
+			form = new FormData();
+			form.append('reply', JSON.stringify(message));
+			for (const { file } of files) form.append('file', file);
+		};
+		const result = await callDesk<DeskTicket>(accountId, {
+			path: form ? path + '/upload' : path, method: 'POST', body: form || message,
+		});
 		attempts.current.delete(key);
 		try {
 			sessionStorage.removeItem(storageKey);
@@ -289,7 +301,9 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 			const restored: ReplyDrafts = {};
 			for (const key of [ 'reply', 'note' ] as const) {
 				if ((key === 'note') && !staff) continue;
-				if ((typeof saved[key]?.body === 'string') && Array.isArray(saved[key].parts)) restored[key] = saved[key];
+				if ((typeof saved[key]?.body === 'string') && Array.isArray(saved[key].parts)) {
+					restored[key] = { body: saved[key].body, parts: saved[key].parts };
+				};
 			};
 			drafts.replies.set(ticketId, restored);
 			return restored;
@@ -303,7 +317,7 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 		else drafts.replies.delete(ticketId);
 		if (!hostedWeb) return;
 		try {
-			if (hasContent) sessionStorage.setItem(draftKey(ticketId), JSON.stringify(next));
+			if (hasContent) sessionStorage.setItem(draftKey(ticketId), JSON.stringify(next, (key, value) => key === 'files' ? undefined : value));
 			else sessionStorage.removeItem(draftKey(ticketId));
 		} catch {
 			// Keep the in-memory draft available when browser storage is disabled or full.
@@ -317,6 +331,8 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 	}, [ entry ]);
 	const editor = useRef<DeskBlockRef>(null);
 	const composer = useRef<HTMLFormElement>(null);
+	const fileInput = useRef<HTMLInputElement>(null);
+	const [ draggingFiles, setDraggingFiles ] = useState(false);
 	const [ sent, setSent ] = useState(0);
 	const [ queues, setQueues ] = useState<DeskQueue[]>([]);
 	const [ direction, setDirection ] = useState('');
@@ -329,6 +345,7 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 	const [ replies, setReplies ] = useState<ReplyDrafts>(() => readReplies(id));
 	const internal = mode === 'note';
 	const draft = replies[mode] || emptyDraft();
+	const files = draft.files || [];
 	const [ listError, setListError ] = useState('');
 	const [ readError, setReadError ] = useState('');
 	const [ detailError, setDetailError ] = useState('');
@@ -441,6 +458,7 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 		setDetailError('');
 		setShowActivity(false);
 		setMode('reply');
+		setDraggingFiles(false);
 		setReplies(readReplies(id));
 		setDetailLoading(Boolean(id));
 		readerRef.current?.scrollTo(0, 0);
@@ -511,15 +529,40 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 		setCreating(false);
 		U.Router.go('/main/service-desk' + (target ? '/' + target : ''), {});
 	};
-	const changeDraft = (value: Draft) => {
-		const next = { ...drafts.replies.get(id), [mode]: value };
+	const changeDraft = (value: Partial<Draft>) => {
+		const existing = drafts.replies.get(id);
+		const next = { ...existing, [mode]: { ...(existing?.[mode] || emptyDraft()), ...value } };
 		saveReplies(id, next);
 		setReplies(next);
 	};
 	const attachButton = (
 		<button className="deskIconButton" type="button" title={translate('marginDeskAttach')} aria-label={translate('marginDeskAttach')}
-			disabled={pending} onMouseDown={e => e.preventDefault()} onClick={() => editor.current?.attach()}><Icon name="type/attach" /></button>
+			disabled={pending} onMouseDown={e => e.preventDefault()} onClick={() => editor.current?.attach()}><Icon name="common/link" /></button>
 	);
+	const addFiles = (selected: FileList) => {
+		if (pending || !selected?.length) return;
+		const incoming = Array.from(selected);
+		if (incoming.some(file => !file.size)) return setDetailError(translate('marginDeskEmptyFile'));
+		const total = files.reduce((size, item) => size + item.file.size, 0) + incoming.reduce((size, file) => size + file.size, 0);
+		if ((files.length + incoming.length > MAX_REPLY_FILES) || (total > MAX_REPLY_FILE_BYTES)) {
+			return setDetailError(translate('marginDeskFileLimit'));
+		};
+		changeDraft({ files: [ ...files, ...incoming.map(file => ({ key: crypto.randomUUID(), file })) ] });
+		setDetailError('');
+	};
+	const downloadAttachment = async (ticketId: number, file: DeskAttachment) => {
+		try {
+			const { data } = await callDesk<Blob>(accountId, { path: `/tickets/${ticketId}/files/${file.id}`, responseType: 'blob' });
+			const url = URL.createObjectURL(data);
+			const link = document.createElement('a');
+			link.href = url;
+			link.download = file.name;
+			link.click();
+			window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+		} catch (error) {
+			if ((error.name !== 'AbortError') && (currentId.current === ticketId)) setDetailError(error.message);
+		};
+	};
 	const mutate = async (action: () => Promise<void>) => {
 		if (pending) return;
 		setPending(true);
@@ -568,6 +611,7 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 	};
 	const visible = ticket?.id === id ? ticket : null;
 	const canReply = visible && (visible.status !== 'closed');
+	const canDropFiles = window.isWebVersion && canReply && !creating && !pending;
 	const canStart = visible?.allowedStatuses.includes('in_progress');
 	const mine = visible?.assignee === user.id;
 	const completed = visible?.status === 'done';
@@ -605,10 +649,10 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 	];
 	const settingsLabel = translate(user.role === 'admin' ? 'marginDeskUsers' : 'commonAppSettings');
 	const error = creating ? detailError : detailError || readError;
-	const hasDraft = !!draft.body.trim();
+	const hasDraft = !!draft.body.trim() || !!files.length;
 	const replyHint = staff ? 'marginDeskStaffReply' : 'marginDeskReply';
 	const changeStatus = (status: string) => {
-		if ((status === 'done' || status === 'waiting_response') && replies.reply?.body.trim()) {
+		if ((status === 'done' || status === 'waiting_response') && (replies.reply?.body.trim() || replies.reply?.files?.length)) {
 			setDetailError(translate('marginDeskSendFirst'));
 			return;
 		};
@@ -719,7 +763,24 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 				</div>
 			</section>
 			<div className="deskQueueResize" {...queue.separator} />
-			<section className="deskReader" aria-label={translate('marginDeskTicket')}>
+			<section className="deskReader" aria-label={translate('marginDeskTicket')}
+				onDragOverCapture={event => {
+					if (!window.isWebVersion || !event.dataTransfer.types.includes('Files')) return;
+					event.preventDefault();
+					event.stopPropagation();
+					event.dataTransfer.dropEffect = canDropFiles ? 'copy' : 'none';
+					if (canDropFiles && !draggingFiles) setDraggingFiles(true);
+				}}
+				onDragLeave={event => {
+					if (draggingFiles && !event.currentTarget.contains(event.relatedTarget as Node)) setDraggingFiles(false);
+				}}
+				onDropCapture={event => {
+					if (!window.isWebVersion || !event.dataTransfer.types.includes('Files')) return;
+					event.preventDefault();
+					event.stopPropagation();
+					setDraggingFiles(false);
+					if (canDropFiles) addFiles(event.dataTransfer.files);
+				}}>
 				<div className="deskReaderBar">
 					<div className="deskReaderNav">
 						{queue.collapsed ? queueToggle : null}
@@ -896,6 +957,13 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 										{reply.body ? <DeskText text={reply.body} /> : null}
 										{reply.documents.map((document, idx) => <DeskDocumentLink key={document.spaceId + '/' + document.id + '/' + idx} document={document} />)}
 										</>}
+										{window.isWebVersion && !!reply.attachments?.length ? <ul className="deskFiles">
+											{reply.attachments.map(file => <li key={file.id}>
+												<button className="deskFile" type="button" onClick={() => void downloadAttachment(visible.id, file)}>
+													<Icon name="common/download" size={16} /><span>{file.name}</span>
+												</button>
+											</li>)}
+										</ul> : null}
 									</div>
 								</div>;
 							})}
@@ -920,7 +988,7 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 						void mutate(async () => {
 							const { data } = await submit('/tickets/' + target + '/replies', draftKey(target) + mode, {
 								body: draft.body, ...content, internal,
-							});
+							}, files);
 							const remaining = { ...drafts.replies.get(target) };
 							delete remaining[mode];
 							saveReplies(target, remaining);
@@ -934,7 +1002,7 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 							setListRevision(count => count + 1);
 						});
 					}}>
-						<fieldset className={'deskComposerInner' + (internal ? ' isInternal' : '')} disabled={pending}>
+						<fieldset className={'deskComposerInner' + (internal ? ' isInternal' : '') + (draggingFiles && canDropFiles ? ' isFileDrop' : '')} disabled={pending}>
 							{staff ? <div className="deskReplyModes" role="group" aria-label={translate('marginDeskReplyMode')}>
 								<button type="button" aria-pressed={!internal} onClick={() => setMode('reply')}>
 									{translate('marginDeskPublicReply')}
@@ -947,7 +1015,23 @@ const DeskWorkspace = ({ accountId, user, unread, needsReply = [], entry, id }: 
 								placeholder={translate(internal ? 'marginDeskPrivateHint' : replyHint)}
 								onChange={(parts, body) => changeDraft({ parts, body })}
 								onSubmit={() => composer.current?.requestSubmit()} />
+							{draggingFiles && canDropFiles ? <p className="deskDropHint">{translate('marginDeskDropFiles')}</p> : null}
+							{files.length ? <ul className="deskFiles">{files.map(({ key, file }) => <li key={key}>
+								<div className="deskFile"><Icon name="type/attach" size={16} /><span>{file.name}</span></div>
+								<button className="deskIconButton" type="button" title={translate('commonDelete')}
+									aria-label={`${translate('commonDelete')} ${file.name}`} onClick={() => changeDraft({ files: files.filter(item => item.key !== key) })}>
+									<Icon name="common/close" size={16} />
+								</button>
+							</li>)}</ul> : null}
 							<div className="deskComposerRow">
+								{window.isWebVersion ? <>
+									<input type="file" multiple hidden ref={fileInput} onChange={event => {
+										addFiles(event.currentTarget.files);
+										event.currentTarget.value = '';
+									}} />
+									<button className="deskIconButton" type="button" title={translate('marginDeskAttachFiles')}
+										aria-label={translate('marginDeskAttachFiles')} onClick={() => fileInput.current?.click()}><Icon name="type/attach" /></button>
+								</> : null}
 								{attachButton}
 								{internal ? <span className="deskNoteVisibility">{translate('marginDeskInternal')}</span> : null}
 								<div className="deskComposerActions">

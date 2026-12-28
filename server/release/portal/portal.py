@@ -82,6 +82,16 @@ def policy(db):
     return db.execute("SELECT * FROM policy WHERE id=1").fetchone()
 
 
+def registration_link(rule):
+    link = ORIGIN + "/team/join"
+    return link + "?invite=" + rule["invite"] if rule["mode"] == "invite" else link
+
+
+def set_registration(db, mode, new_desk):
+    db.execute("UPDATE policy SET mode=?, invite=? WHERE mode<>?", (mode, secrets.token_urlsafe(32), mode))
+    db.execute("UPDATE policy SET new_desk=?", (new_desk,))
+
+
 def ready(user):
     # Only authenticated requests renew a lease. The application polls /team/profile
     # while a workspace is open, even when the user is reading without typing.
@@ -249,10 +259,45 @@ def account():
         owner = g.user["login"] == OWNER
         rule = policy(db)
         people = db.execute("SELECT login,enabled,profile,desk FROM users ORDER BY created").fetchall() if owner else []
-    link = ORIGIN + "/team/join"
-    if rule["mode"] == "invite":
-        link += "?invite=" + rule["invite"]
-    return render_template("account.html", user=g.user, people=people, owner=owner, rule=rule, link=link, capacity=CAPACITY)
+    return render_template("account.html", user=g.user, people=people, owner=owner, rule=rule,
+                           link=registration_link(rule), capacity=CAPACITY)
+
+
+@app.route("/team/invitations", methods=["GET", "POST"])
+def invitations():
+    if not g.user or g.user["login"] != OWNER:
+        abort(403)
+    with database() as db:
+        if request.method == "POST":
+            db.execute("BEGIN IMMEDIATE")
+        active = db.execute("SELECT count(*) FROM users WHERE enabled=1").fetchone()[0]
+        rule = policy(db)
+        status = 200
+        if request.method == "POST":
+            change = request.get_json()
+            if not isinstance(change, dict):
+                abort(400)
+            match change.get("action"):
+                case "enable":
+                    if rule["mode"] == "closed":
+                        if active >= CAPACITY:
+                            status = 409
+                        else:
+                            set_registration(db, "invite", bool(rule["new_desk"]))
+                case "close":
+                    set_registration(db, "closed", bool(rule["new_desk"]))
+                case "rotate":
+                    if rule["mode"] == "invite":
+                        db.execute("UPDATE policy SET invite=?", (secrets.token_urlsafe(32),))
+                    else:
+                        status = 409
+                case "desk" if isinstance(change.get("enabled"), bool):
+                    db.execute("UPDATE policy SET new_desk=?", (change["enabled"],))
+                case _:
+                    abort(400)
+            rule = policy(db)
+        return jsonify(mode=rule["mode"], serviceDesk=bool(rule["new_desk"]), active=active, capacity=CAPACITY,
+                       link=registration_link(rule) if rule["mode"] != "closed" else None), status
 
 
 @app.post("/team/manage")
@@ -265,8 +310,7 @@ def manage():
             mode = request.form.get("mode")
             if mode not in ("closed", "invite", "open"):
                 abort(400)
-            db.execute("UPDATE policy SET mode=?, invite=? WHERE mode<>?", (mode, secrets.token_urlsafe(32), mode))
-            db.execute("UPDATE policy SET new_desk=?", (request.form.get("new_desk") == "yes",))
+            set_registration(db, mode, request.form.get("new_desk") == "yes")
         elif action == "recover":
             login = request.form.get("login")
             db.execute("BEGIN IMMEDIATE")

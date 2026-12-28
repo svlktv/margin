@@ -38,7 +38,7 @@ export const deskDefaultOrigin = () => hostedWeb ? window.location.origin : '';
 
 export function deskError (status: number) {
 	const keys = { 401: 'marginDeskInvalidKey', 403: 'marginDeskForbidden', 404: 'marginDeskNotFound',
-		409: 'marginDeskChanged', 422: 'marginDeskInvalid' };
+		409: 'marginDeskChanged', 413: 'marginDeskFileLimit', 422: 'marginDeskInvalid' };
 	return translate(keys[status] || 'marginDeskUnavailable');
 }
 

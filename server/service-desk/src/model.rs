@@ -105,6 +105,14 @@ pub struct MarkRange {
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct Attachment {
+    pub id: String,
+    pub name: String,
+    pub size: usize,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Reply {
     pub author: User,
     pub body: String,
@@ -112,6 +120,8 @@ pub struct Reply {
     pub documents: Vec<Document>,
     #[serde(default)]
     pub parts: Vec<ContentPart>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<Attachment>,
     pub created_at: u64,
 }
 
@@ -184,12 +194,15 @@ impl Ticket {
         self.status.transitions(user.role.staff())
     }
 
-    pub fn view(&self, user: &User) -> serde_json::Value {
-        let visible = self
-            .replies
+    pub fn visible_replies(&self, user: &User) -> impl Iterator<Item = &Reply> {
+        let staff = user.role.staff();
+        self.replies
             .iter()
-            .filter(|reply| user.role.staff() || !reply.internal)
-            .collect::<Vec<_>>();
+            .filter(move |reply| staff || !reply.internal)
+    }
+
+    pub fn view(&self, user: &User) -> serde_json::Value {
+        let visible = self.visible_replies(user).collect::<Vec<_>>();
         serde_json::json!({
             "id": self.id, "queueId": self.queue_id, "revision": user.role.staff().then_some(self.revision), "title": self.title,
             "participants": self.participants, "description": self.description, "documents": self.documents, "parts": self.parts, "status": self.status, "priority": self.priority,

@@ -41,7 +41,12 @@
 				header Sec-Fetch-Site same-origin
 			}
 			handle @desk {
-				request_body {
+				@deskUpload path /api/service-desk/v1/tickets/*/replies/upload
+				request_body @deskUpload {
+					max_size 10567680
+				}
+				@deskOther not path /api/service-desk/v1/tickets/*/replies/upload
+				request_body @deskOther {
 					max_size 65536
 				}
 				reverse_proxy service-desk:8790 {

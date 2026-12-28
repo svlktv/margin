@@ -1,3 +1,4 @@
+mod attachments;
 mod model;
 mod queues;
 mod store;
@@ -592,104 +593,141 @@ async fn reply(
     Path(id): Path<u64>,
     Json(input): Json<NewReply>,
 ) -> JsonResult {
-    let submission = Submission::parse(input.request_id.as_deref(), &input)?;
+    save_reply(store, headers, id, input, Vec::new()).await
+}
+
+async fn save_reply(
+    store: App,
+    headers: HeaderMap,
+    id: u64,
+    input: NewReply,
+    files: Vec<attachments::Upload>,
+) -> JsonResult {
     validate_content(&input.documents, &input.parts, &input.body)?;
-    let body = if input.documents.is_empty() || !input.body.trim().is_empty() {
+    let identity = team::Identity::from_headers(&store, &headers)?;
+    let view = tokio::task::spawn_blocking(move || {
+        let submission = if files.is_empty() {
+            Submission::parse(input.request_id.as_deref(), &input)?
+        } else {
+            let descriptors: Vec<_> = files
+                .iter()
+                .map(|file| (&file.meta.name, hex::encode(Sha256::digest(&file.bytes))))
+                .collect();
+            Submission::parse(input.request_id.as_deref(), &(&input, descriptors))?
+        };
+        store.write_with_files(move |data| {
+            let user = principal(data, &identity)?;
+            commit_reply(data, user, id, input, submission, files)
+        })
+    })
+    .await
+    .map_err(Fault::database)??;
+    ok(view)
+}
+
+fn commit_reply(
+    data: &mut Data,
+    user: User,
+    id: u64,
+    input: NewReply,
+    submission: Option<Submission>,
+    files: Vec<attachments::Upload>,
+) -> Result<(Value, Vec<attachments::Upload>), Fault> {
+    let body = if (input.documents.is_empty() && files.is_empty()) || !input.body.trim().is_empty()
+    {
         cleaned(input.body, 6_000)?
     } else {
         String::new()
     };
-    run(store, headers, true, move |data, user| {
-        if input.internal && !user.role.staff() {
+    if input.internal && !user.role.staff() {
+        return Err(Fault::forbidden());
+    }
+    if let Some(submission) = submission {
+        if submission.record(data, &user, Some(id), id)?.is_some() {
+            return Ok((visible_ticket(data, id, &user)?.view(&user), Vec::new()));
+        }
+    }
+    let ticket = visible_ticket(data, id, &user)?;
+    if ticket.status == Status::Closed {
+        return Err(Fault::conflict());
+    }
+    let ticket = data.tickets.get_mut(&id).expect("authorized ticket");
+    let time = now();
+    let is_author = ticket.author.id == user.id;
+    let next = if let Some(status) = input.status {
+        if !user.role.staff() {
             return Err(Fault::forbidden());
         }
-        if let Some(submission) = submission {
-            if submission.record(data, &user, Some(id), id)?.is_some() {
-                return ok(visible_ticket(data, id, &user)?.view(&user));
-            }
+        if input.internal
+            || body.is_empty()
+            || !matches!(status, Status::WaitingResponse | Status::Done)
+        {
+            return Err(Fault::invalid());
         }
-        let ticket = visible_ticket(data, id, &user)?;
-        if ticket.status == Status::Closed {
+        if input.revision != Some(ticket.revision)
+            || !ticket.allowed_statuses(&user).contains(&status)
+        {
             return Err(Fault::conflict());
         }
-        let ticket = data.tickets.get_mut(&id).expect("authorized ticket");
-        let time = now();
-        let is_author = ticket.author.id == user.id;
-        let next = if let Some(status) = input.status {
-            if !user.role.staff() {
-                return Err(Fault::forbidden());
-            }
-            if input.internal
-                || body.is_empty()
-                || !matches!(status, Status::WaitingResponse | Status::Done)
-            {
-                return Err(Fault::invalid());
-            }
-            if input.revision != Some(ticket.revision)
-                || !ticket.allowed_statuses(&user).contains(&status)
-            {
-                return Err(Fault::conflict());
-            }
-            Some(status)
-        } else if (is_author || !user.role.staff())
-            && !input.internal
-            && ticket.status == Status::WaitingResponse
-        {
-            Some(Status::InProgress)
-        } else {
-            None
-        };
-        if let Some(status) = next {
-            ticket.status = status;
-            ticket.events.push(Event {
-                actor: user.clone(),
-                created_at: time,
-                status: Some(status),
-                assignee: None,
-                priority: None,
-            });
-        }
-        ticket.replies.push(Reply {
-            author: user.clone(),
-            body,
-            internal: input.internal,
-            documents: input.documents,
-            parts: input.parts,
+        Some(status)
+    } else if (is_author || !user.role.staff())
+        && !input.internal
+        && ticket.status == Status::WaitingResponse
+    {
+        Some(Status::InProgress)
+    } else {
+        None
+    };
+    if let Some(status) = next {
+        ticket.status = status;
+        ticket.events.push(Event {
+            actor: user.clone(),
             created_at: time,
+            status: Some(status),
+            assignee: None,
+            priority: None,
         });
-        ticket.revision += 1;
-        ticket.updated_at = time;
-        let view = ticket.view(&user);
-        let author = ticket.author.id.clone();
-        let assignee = ticket.assignee.clone();
-        if input.internal {
-            let recipients = match assignee {
-                Some(id) if id == user.id => Vec::new(),
-                Some(id) => vec![id],
-                None => data.team(&user.id),
-            };
-            data.notify(id, recipients, NoticeKind::InternalNote);
-            return ok(view);
-        }
-        let mut recipients = ticket.participants.clone();
-        recipients.remove(&user.id);
-        if !is_author {
-            recipients.insert(author.clone());
-        }
-        if let Some(assignee) = assignee.filter(|id| id != &user.id) {
-            recipients.insert(assignee);
-        } else if is_author || !user.role.staff() {
-            recipients.extend(data.team(&user.id));
-        }
-        if next.is_some() {
-            recipients.insert(author);
-            data.notify(id, recipients, NoticeKind::StatusChanged);
-        } else {
-            data.notify(id, recipients, NoticeKind::Reply);
-        }
-        ok(view)
-    })
-    .await
+    }
+    ticket.replies.push(Reply {
+        author: user.clone(),
+        body,
+        internal: input.internal,
+        documents: input.documents,
+        parts: input.parts,
+        attachments: files.iter().map(|file| file.meta.clone()).collect(),
+        created_at: time,
+    });
+    ticket.revision += 1;
+    ticket.updated_at = time;
+    let view = ticket.view(&user);
+    let author = ticket.author.id.clone();
+    let assignee = ticket.assignee.clone();
+    if input.internal {
+        let recipients = match assignee {
+            Some(id) if id == user.id => Vec::new(),
+            Some(id) => vec![id],
+            None => data.team(&user.id),
+        };
+        data.notify(id, recipients, NoticeKind::InternalNote);
+        return Ok((view, files));
+    }
+    let mut recipients = ticket.participants.clone();
+    recipients.remove(&user.id);
+    if !is_author {
+        recipients.insert(author.clone());
+    }
+    if let Some(assignee) = assignee.filter(|id| id != &user.id) {
+        recipients.insert(assignee);
+    } else if is_author || !user.role.staff() {
+        recipients.extend(data.team(&user.id));
+    }
+    if next.is_some() {
+        recipients.insert(author);
+        data.notify(id, recipients, NoticeKind::StatusChanged);
+    } else {
+        data.notify(id, recipients, NoticeKind::Reply);
+    }
+    Ok((view, files))
 }
 
 async fn staff(State(store): State<App>, headers: HeaderMap) -> JsonResult {
@@ -987,6 +1025,11 @@ fn router(store: App, origins: Vec<HeaderValue>) -> Router {
         .route("/tickets", get(tickets).post(create_ticket))
         .route("/tickets/{id}", get(get_ticket).patch(patch_ticket))
         .route("/tickets/{id}/replies", post(reply))
+        .route(
+            "/tickets/{id}/replies/upload",
+            post(attachments::upload).layer(DefaultBodyLimit::max(attachments::MAX_UPLOAD_BODY)),
+        )
+        .route("/tickets/{id}/files/{file_id}", get(attachments::download))
         .route("/staff", get(staff))
         .route("/users/{id}", patch(patch_user))
         .route("/notifications", get(notifications))
