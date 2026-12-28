@@ -63,7 +63,7 @@ const SidebarPageSettingsIndex = forwardRef<{}, I.SidebarPageComponent>((props, 
 		];
 
 		if (canWrite) {
-			importExport.unshift({ id: 'importIndex', iconParam: { name: 'menu/action/import' }, subPages: [ 'importNotion', 'importNotionWarning', 'importCsv' ] });
+			importExport.unshift({ id: 'importIndex', iconParam: { name: 'menu/action/import' }, subPages: [ 'importNotion', 'importNotionWarning', 'importCsv', 'importObsidian', 'importLogseq' ] });
 		};
 
 		// AI apps is an app-wide page: it leaves the channel's settings, hence the arrow

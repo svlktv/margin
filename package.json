@@ -88,6 +88,8 @@
 		"@types/react": "^18.3.26",
 		"@types/react-dom": "^18.3.7",
 		"@types/react-router-dom": "^5.3.3",
+		"@types/sql.js": "1.16.1",
+		"@types/transit-js": "0.8.3",
 		"@vitejs/plugin-react-swc": "^4.2.0",
 		"ajv": "^7.2.4",
 		"cross-env": "^10.1.0",
@@ -194,7 +196,9 @@
 		"scheduler": "^0.23.2",
 		"selection-ranges": "^4.0.3",
 		"sha1": "^1.1.1",
+		"sql.js": "1.17.0",
 		"swiper": "^12.0.3",
+		"transit-js": "0.8.874",
 		"usehooks-ts": "^3.1.1",
 		"util": "^0.12.5",
 		"with-open-file": "^0.1.7"

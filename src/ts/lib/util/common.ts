@@ -1472,7 +1472,7 @@ class UtilCommon {
 	getSpaceSettingsPages (): string[] {
 		return [
 			'spaceIndex', 'spaceStorage', 'spaceShare', 'spaceNotifications', 'spaceDeletionAudit',
-			'importIndex', 'importNotion', 'importNotionWarning', 'importCsv', 'importObsidian',
+			'importIndex', 'importNotion', 'importNotionWarning', 'importCsv', 'importObsidian', 'importLogseq',
 			'exportIndex', 'exportProtobuf', 'exportMarkdown', 'exportAnyBlockV2',
 			'set', 'relation', 'archive',
 		];

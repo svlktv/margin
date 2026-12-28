@@ -23,6 +23,7 @@ import PageImportNotion from './import/notion';
 import PageImportNotionWarning from './import/notion/warning';
 import PageImportCsv from './import/csv';
 import PageImportObsidian from './import/obsidian';
+import PageImportLogseq from './import/logseq';
 
 import PageExportIndex from './export/index';
 import PageExportProtobuf from './export/protobuf';
@@ -69,6 +70,7 @@ const Components: any = {
 	importNotionWarning: PageImportNotionWarning,
 	importCsv:			 PageImportCsv,
 	importObsidian:		 PageImportObsidian,
+	importLogseq:		 PageImportLogseq,
 
 	exportIndex:		 PageExportIndex,
 	exportProtobuf:		 PageExportProtobuf,

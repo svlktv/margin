@@ -2,6 +2,7 @@ import React, { forwardRef, useState } from 'react';
 import { Icon, IconObject, Title, Label, ObjectName, Error } from 'Component';
 import * as I from 'Interface';
 import AiSettings from './aiSettings';
+import { hostedWeb } from 'Lib/web/hosted';
 
 const ADD_ID = 'add';
 
@@ -15,11 +16,13 @@ const PageMainSettingsImportIndex = forwardRef<I.PageRef, Props>((props, ref) =>
 	const [ error, setError ] = useState('');
 	const items = U.Menu.getImportFormats();
 	const apps = items.filter(it => it.isApp);
+	if (hostedWeb) apps.splice(1, 0, { id: 'logseq', isApp: true, name: 'Logseq', format: I.ImportType.External });
 	const others = items.filter(it => !it.isApp);
 	const targetId = U.Space.getImportTargetId();
 	const target = U.Space.getSpaceviewBySpaceId(targetId) || U.Space.getSpaceview();
 
 	const onClick = (id: string) => {
+		if (id === 'logseq') return onPage('importLogseq');
 		const item = items.find(it => it.id == id);
 		const common = [ I.ImportType.Html, I.ImportType.Text, I.ImportType.Protobuf, I.ImportType.Markdown ];
 
@@ -85,7 +88,7 @@ const PageMainSettingsImportIndex = forwardRef<I.PageRef, Props>((props, ref) =>
 
 		return (
 			<div className={cn.join(' ')} onClick={() => onClick(item.id)} >
-				<Icon name={`import/${item.id}`} size={item.isApp ? 18 : 40} />
+				<Icon name={item.id === 'logseq' ? 'menu/action/import' : `import/${item.id}`} size={item.isApp ? 18 : 40} />
 				<div className="name">{item.name}</div>
 			</div>
 		);
