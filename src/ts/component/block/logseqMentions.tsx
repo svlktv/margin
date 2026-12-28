@@ -30,7 +30,7 @@ const LogseqMentions = ({ rootId, spaceId, targets, sourcePages }: {
 		const load = async () => {
 			const candidates = new Map<string, Source>();
 			const filters = [
-				{ relationKey: 'layout', condition: FilterCondition.In, value: [ObjectLayout.Page, ObjectLayout.Note, ObjectLayout.Task] },
+				{ relationKey: 'resolvedLayout', condition: FilterCondition.In, value: [ObjectLayout.Page, ObjectLayout.Note, ObjectLayout.Task] },
 				{ relationKey: 'isArchived', condition: FilterCondition.NotEqual, value: true },
 				{ relationKey: 'isDeleted', condition: FilterCondition.NotEqual, value: true },
 			];
