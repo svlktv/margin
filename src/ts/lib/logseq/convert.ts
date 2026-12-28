@@ -1,8 +1,9 @@
 import type { Entity, Graph } from './database';
 import { ident, indexGraph, refs, text, title, uuid, value, values } from './graph';
-import { QueryFilter, importableFilters, simpleQuery } from './query';
+import { QueryFilter, importableFilters, relativeDateFilter, simpleQuery } from './query';
 import { ObjectLayout, RelationType } from '../../interface/object';
 import { MarkType, TextStyle } from '../../interface/block/text';
+import { FilterCondition } from '../../interface/block/dataview';
 import transit from 'transit-js';
 
 const KIND = { page: 16, type: 528, property: 521, option: 529 };
@@ -62,10 +63,10 @@ export function convertGraph (graph: Graph, labels: Labels) {
 	const classPageId = (id: number) => sourceId(id) + '-class-notes';
 
 	const addDoc = (id: string, sbType: number, kind: string, details: Record<string, unknown>, blocks: Block[] = [],
-		children = blocks.map(it => it.id), relations: { key: string; format: number }[] = [], key?: string) => {
+		children = blocks.map(it => it.id), relations: { key: string; format: number }[] = [], key?: string, fields?: Record<string, unknown>) => {
 		if (docs.has(id)) throw new Error('Duplicate imported object ID');
 		docs.set(id, { sbType, snapshot: { data: {
-			blocks: [{ id, smartblock: {}, childrenIds: children }, ...blocks], details: { id, ...details },
+			blocks: [{ id, smartblock: {}, childrenIds: children, fields }, ...blocks], details: { id, ...details },
 			objectTypes: [kind], relationLinks: relations, key,
 		} } });
 	};
@@ -116,6 +117,9 @@ export function convertGraph (graph: Graph, labels: Labels) {
 		const view = graph.get(id);
 		return text(view, ':logseq.property.view/feature-type') === ':linked-references' ? refs(view, ':logseq.property/view-for') : [];
 	}));
+	for (const target of linkedViewTargets) {
+		if (graph.get(target)?.has(':block/parent') && isDocumentBlock(target) && !index.queries.has(target)) targets.add(target);
+	}
 	for (const [ id, entity ] of graph) {
 		if (!entity.has(':block/parent') || index.propertyValues.has(id) || index.views.has(id) || index.queries.has(id)) continue;
 		if (task(entity) || customTags(entity).length || [...entity.keys()].some(key => properties.has(key))
@@ -275,6 +279,15 @@ export function convertGraph (graph: Graph, labels: Labels) {
 		if (attr === ':block/updated-at') return { key: 'lastModifiedDate', format: RelationType.Date };
 		return properties.get(attr);
 	};
+	const aliases = new Map<number, Set<number>>();
+	for (const id of index.pages) {
+		for (const alias of refs(graph.get(id), ':block/alias').filter(it => it !== id && index.pages.has(it))) {
+			if (!aliases.has(id)) aliases.set(id, new Set());
+			if (!aliases.has(alias)) aliases.set(alias, new Set());
+			aliases.get(id).add(alias);
+			aliases.get(alias).add(id);
+		}
+	}
 	for (const id of index.views) {
 		const n = graph.get(id);
 		const features = text(n, ':logseq.property.view/feature-type');
@@ -282,7 +295,21 @@ export function convertGraph (graph: Graph, labels: Labels) {
 		const viewType = ident(graph.get(refs(n, ':logseq.property.view/type')[0])).split('.').pop();
 		const display = { table: 0, list: 1, gallery: 2, board: 3, calendar: 4 }[viewType || 'table'];
 		const query = sourceId(id) + '-view-object';
-		const name = title(n) || `${title(graph.get(target)) || labels.queries} · ${features.slice(1)}`;
+		let name = title(n) || `${title(graph.get(target)) || labels.queries} · ${features.slice(1)}`;
+		if (features === ':unlinked-references' && index.pages.has(target)) {
+			name += ` · ${title(graph.get(target))}`;
+			const pages = new Set([target]);
+			for (const page of pages) for (const alias of aliases.get(page) || []) pages.add(alias);
+			const links = [...pages].map((page, position) => ({
+				id: query + '-target-' + position,
+				fields: position ? { logseqUnlinkedAlias: true } : { logseqUnlinkedReferences: [...pages].map(sourceId) },
+				link: { targetBlockId: sourceId(page) },
+			}));
+			addDoc(query, KIND.page, 'ot-page', { name, layout: ObjectLayout.Page }, links);
+			viewBlocks.push({ id: query + '-link', link: { targetBlockId: query } });
+			stats.views++;
+			continue;
+		}
 		const filters: QueryFilter[] = [];
 		let supported = display !== undefined;
 		if (features === ':class-objects' && index.classes.has(target)) {
@@ -298,17 +325,22 @@ export function convertGraph (graph: Graph, labels: Labels) {
 		}
 		const saved = value(n, ':logseq.property.table/filters') as any;
 		const rows = saved?.get?.(transit.keyword('filters')) || [];
-		const conditions = { ':after': 3, ':before': 4, ':=': 1, ':not=': 2 };
+		const conditions = { ':after': FilterCondition.GreaterOrEqual, ':before': FilterCondition.LessOrEqual, ':=': 1, ':not=': 2 };
 		const extra: QueryFilter[] = [];
 		for (const row of rows) {
 			const prop = viewProperty(String(row?.[0]));
 			const condition = conditions[String(row?.[1])];
+			const relative = prop?.format === RelationType.Date && relativeDateFilter(row[2], condition);
+			if (relative) {
+				extra.push({ ...rule(prop.key, prop.format, condition, relative.value), ...relative });
+				continue;
+			}
 			const input = prop?.format === RelationType.Date ? date(row[2]) : row[2];
 			if (!prop || !condition || !['number', 'boolean', 'string'].includes(typeof input) || (typeof input === 'number' && !Number.isFinite(input))) {
 				supported = false;
 				continue;
 			}
-			extra.push(rule(prop.key, prop.format, condition, input));
+			extra.push({ ...rule(prop.key, prop.format, condition, input), includeTime: prop.format === RelationType.Date });
 		}
 		if (extra.length > 1 && saved.get(transit.keyword('or?'))) supported = false;
 		else filters.push(...extra);
@@ -389,12 +421,15 @@ export function convertGraph (graph: Graph, labels: Labels) {
 			children.push(missing.id);
 		} else {
 			if (body && (displayName !== original || original.includes('\n'))) {
+				body.fields = { logseqSourceText: true };
 				blocks.push(body);
 				children.push(body.id);
 			}
 			children.push(...appendChildren(id, blocks, new Set([id])));
 		}
-		addDoc(objectId, KIND.page, kind, details, blocks, children, relationLinks(details));
+		const page = refs(entity, ':block/page')[0];
+		const fields = page !== undefined ? { logseqSourcePage: sourceId(page) } : undefined;
+		addDoc(objectId, KIND.page, kind, details, blocks, children, relationLinks(details), undefined, fields);
 	}
 	for (const id of classPages) {
 		const objectId = classPageId(id);

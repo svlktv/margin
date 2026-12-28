@@ -28,7 +28,7 @@ export function indexGraph (graph: Graph) {
 		if (key) byIdent.set(key, id);
 		const blockUuid = uuid(entity);
 		if (blockUuid) byUuid.set(blockUuid.toLowerCase(), id);
-		if (key.startsWith(':user.class/') || (!key && hasClass(entity, 'Tag'))) classes.add(id);
+		if (key.startsWith(':user.class/') || key === ':logseq.class/Template' || (!key && hasClass(entity, 'Tag'))) classes.add(id);
 		if (!key && entity.has(':block/name') && (hasClass(entity, 'Page') || hasClass(entity, 'Journal') || !values(entity, ':block/tags').length)) pages.add(id);
 		if (hasClass(entity, 'Asset')) assets.add(id);
 		if (entity.has(':logseq.property/query') || hasClass(entity, 'Query')) queries.add(id);

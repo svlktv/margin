@@ -196,7 +196,7 @@ class Dataview {
 			sorts.unshift({ relationKey: 'id', type: I.SortType.Custom, customOrder: orderIds });
 		};
 
-		filters = this.getFilteredFilters(filters).map(it => this.filterMapper({ ...it, includeTime: false }, { rootId }));
+		filters = this.getFilteredFilters(filters).map(it => this.filterMapper({ includeTime: false, ...it }, { rootId }));
 		sorts = this.getFilteredSorts(sorts).map(it => this.sortMapper(it));
 
 		const cb = () => {
@@ -271,7 +271,7 @@ class Dataview {
 			sorts.unshift({ relationKey: 'id', type: I.SortType.Custom, customOrder: objectIds });
 		};
 
-		filters = this.getFilteredFilters(filters).map(it => this.filterMapper({ ...it, includeTime: false }, { rootId }));
+		filters = this.getFilteredFilters(filters).map(it => this.filterMapper({ includeTime: false, ...it }, { rootId }));
 		sorts = this.getFilteredSorts(sorts).map(it => this.sortMapper(it));
 
 		U.Subscription.subscribe({
@@ -327,6 +327,11 @@ class Dataview {
 				it.includeTime = relation.includeTime;
 			};
 
+			if (it.format === I.RelationType.Date && it.includeTime && it.quickOption === I.FilterQuickOption.NumberOfDaysAgo) {
+				it.value = Relation.getTimestampForQuickOption(it.value, it.quickOption);
+				it.quickOption = I.FilterQuickOption.ExactDate;
+			};
+
 			if (isArrayType) {
 				it.value = Relation.formatValue(relation, it.value, false);
 				it.value = mapArray(it.value, v => this.valueTemplateMapper(v, param));
@@ -336,7 +341,7 @@ class Dataview {
 		};
 
 		if (it.nestedFilters && it.nestedFilters.length) {
-			it.nestedFilters = it.nestedFilters.map(child => this.filterMapper({ ...child, includeTime: false }, param));
+			it.nestedFilters = it.nestedFilters.map(child => this.filterMapper({ includeTime: false, ...child }, param));
 		};
 
 		return it;

@@ -422,6 +422,7 @@ export const Mapper = {
 				operator: obj.operator as number,
 				condition: obj.condition as number,
 				quickOption: obj.quickOption as number,
+			includeTime: obj.includeTime || undefined,
 				value: (obj.value !== undefined) ? Decode.value(obj.value) : null,
 				nestedFilters: (obj.nestedFilters || []).map(Mapper.From.Filter),
 			};

@@ -1,11 +1,21 @@
+import { FilterCondition, FilterQuickOption } from '../../interface/block/dataview';
+
 export interface QueryFilter {
 	id: string;
 	RelationKey?: string;
 	format?: number;
 	condition?: number;
 	value?: unknown;
+	quickOption?: FilterQuickOption;
+	includeTime?: boolean;
 	operator?: number;
 	nestedFilters?: QueryFilter[];
+}
+
+export function relativeDateFilter (input: unknown, condition: FilterCondition) {
+	const days = { '1 day ago': 1, '3 days ago': 3, '1 week ago': 7 }[String(input)];
+	if (!days || ![FilterCondition.GreaterOrEqual, FilterCondition.LessOrEqual].includes(condition)) return null;
+	return { value: days, quickOption: FilterQuickOption.NumberOfDaysAgo, includeTime: true };
 }
 
 export function importableFilters (filter: QueryFilter): QueryFilter[] | null {

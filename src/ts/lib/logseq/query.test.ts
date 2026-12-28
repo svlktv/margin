@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { importableFilters, simpleQuery } from './query';
+import { importableFilters, relativeDateFilter, simpleQuery } from './query';
+import { FilterCondition, FilterQuickOption } from '../../interface/block/dataview';
 
 const resolve = (name: string) => ({ Project: 'project', 'On hold': 'hold', Review: 'review' })[name] || '';
 const query = (source: string) => simpleQuery(source, resolve, 'tags');
@@ -23,4 +24,11 @@ describe('Logseq simple queries', () => {
 		expect(query('(and #Project #Unknown)')).toBeNull();
 		expect(query('[:find ?b :where [?b :block/uuid ?id]]')).toBeNull();
 	});
+});
+
+it('keeps seven days ago relative to when the view is opened', () => {
+	expect(relativeDateFilter('1 week ago', FilterCondition.GreaterOrEqual)).toEqual({
+		value: 7, quickOption: FilterQuickOption.NumberOfDaysAgo, includeTime: true,
+	});
+	expect(relativeDateFilter('1 week ago', FilterCondition.Equal)).toBeNull();
 });

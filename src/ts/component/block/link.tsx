@@ -3,6 +3,7 @@ import raf from 'raf';
 import { Icon, IconObject, Loader, ObjectName, Cover, Label } from 'Component';
 import * as I from 'Interface';
 import { focus } from 'Lib/focus';
+import LogseqMentions from './logseqMentions';
 
 const BlockLink = forwardRef<I.BlockRef, I.BlockComponent>((props, ref) => {
 
@@ -119,6 +120,13 @@ const BlockLink = forwardRef<I.BlockRef, I.BlockComponent>((props, ref) => {
 	};
 
 	const { size, iconSize } = getIconSize();
+	const sourcePages = block.fields?.logseqUnlinkedReferences;
+	const mentionTargets = Array.isArray(sourcePages) && [
+		object,
+		...S.Block.getChildren(rootId, rootId, it => it.isLink() && it.fields?.logseqUnlinkedAlias)
+			.map(it => S.Detail.get(rootId, it.getTargetObjectId(), J.Relation.cover)),
+	];
+	const spaceId = mentionTargets ? S.Detail.get(rootId, rootId, [ 'spaceId' ], true).spaceId : '';
 
 	let element = null;
 	if (_empty_) {
@@ -301,6 +309,7 @@ const BlockLink = forwardRef<I.BlockRef, I.BlockComponent>((props, ref) => {
 			onContextMenu={isArchived ? openMenu : undefined}
 		>
 			{element}
+			{mentionTargets && <LogseqMentions rootId={rootId} spaceId={spaceId} targets={mentionTargets} sourcePages={sourcePages} />}
 		</div>
 	);
 

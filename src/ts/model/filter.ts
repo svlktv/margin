@@ -25,6 +25,7 @@ class Filter implements I.Filter {
 	operator: I.FilterOperator = I.FilterOperator.None;
 	condition: I.FilterCondition = I.FilterCondition.None;
 	quickOption: I.FilterQuickOption = I.FilterQuickOption.ExactDate;
+	includeTime?: boolean;
 	value: any = {};
 	nestedFilters: I.Filter[] = [];
 
@@ -35,6 +36,7 @@ class Filter implements I.Filter {
 		this.operator = Number(props.operator) || I.FilterOperator.None;
 		this.condition = Number(props.condition) || I.FilterCondition.None;
 		this.quickOption = Number(props.quickOption) || I.FilterQuickOption.ExactDate;
+		this.includeTime = props.includeTime;
 		this.value = props.value;
 		this.nestedFilters = (Array.isArray(props.nestedFilters) ? props.nestedFilters : []).map((filter: I.Filter) => new Filter(filter));
 
@@ -44,6 +46,7 @@ class Filter implements I.Filter {
 			condition: observable,
 			value: observable,
 			quickOption: observable,
+			includeTime: observable,
 			nestedFilters: observable,
 		});
 
