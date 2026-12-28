@@ -2097,6 +2097,7 @@ class UtilMenu {
 			api: translate('popupSettingsApiTitle'),
 			aiApps: translate('aiAppsTitle'),
 			serviceDesk: translate('marginDeskTitle'),
+			teamMembers: translate('marginTeamStaff'),
 			set: types,
 			relation: relations,
 		};

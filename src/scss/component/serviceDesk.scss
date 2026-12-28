@@ -359,11 +359,14 @@ html.platformMac.isSingleTab:not(.isFullScreen) .pageFlex:not(.withSidebarTotalL
 	.deskToggle[aria-checked="true"] { background: var(--color-system-accent-100); }
 	.deskToggle[aria-checked="true"]::before { transform: translateX(14px); }
 	.deskUser .button { justify-self: start; }
+	&.teamMembersSettings .deskUserForm input[type="search"] { flex: 1 1 180px; width: auto; }
 	@container deskSettings (max-width: 420px) {
 		.deskUserHead { display: none; }
 		.deskUser { grid-template-columns: minmax(0, 1fr) 40px; }
 		.deskUser select { grid-row: 2; }
 		.deskUser .button { grid-column: 1; }
+		.deskUser .teamMemberAccess { grid-column: 1; grid-row: 2; }
+		.deskUser .teamMemberActions { grid-column: 2; grid-row: 1 / span 2; }
 	}
 	.deskIssuedKey { padding: 10px; margin: 10px 0; background: var(--color-shape-highlight-light-solid); }
 	.deskIssuedKey p { flex-basis: 100%; margin: 0; }

@@ -1,4 +1,4 @@
-import { teamServer, useDeskAccess } from 'Lib/web/hosted';
+import { teamServer, useDeskAccess, useTeamOwner } from 'Lib/web/hosted';
 import { isCommonSpace } from 'Lib/commonSpace';
 import React, { forwardRef, useRef, useEffect, useState } from 'react';
 import { Icon, IconObject, Label } from 'Component';
@@ -17,6 +17,7 @@ const HEIGHT_DIV = 12;
 const SidebarPageSettingsIndex = forwardRef<{}, I.SidebarPageComponent>((props, ref) => {
 
 	const deskAllowed = useDeskAccess();
+	const teamOwner = useTeamOwner();
 	const { page } = props;
 	const { data } = S.Membership;
 	const product = data?.getTopProduct();
@@ -45,7 +46,7 @@ const SidebarPageSettingsIndex = forwardRef<{}, I.SidebarPageComponent>((props, 
 		} else
 		// Opened on AI apps (the discovery nudge's Connect, a Connect link): its sheet opens on top, so the hint waits
 		// for the next time Settings opens
-		if (!['aiApps', 'serviceDesk'].includes(param.id) && !S.Popup.isOpen('aiConnect')) {
+		if (!['aiApps', 'serviceDesk', 'teamMembers'].includes(param.id) && !S.Popup.isOpen('aiConnect')) {
 			Onboarding.start('membership', false);
 		};
 	}, []);
@@ -121,6 +122,7 @@ const SidebarPageSettingsIndex = forwardRef<{}, I.SidebarPageComponent>((props, 
 			},
 			{
 				id: 'team', name: translate('marginTeamSettings'), children: [
+					teamOwner ? { id: 'teamMembers', iconParam: { name: 'type/people' } } : null,
 					{ id: 'spaceList', iconParam: { name: 'settings/spaces' } },
 					deskAllowed ? { id: 'serviceDesk', iconParam: { name: 'type/ticket' } } : null,
 				],

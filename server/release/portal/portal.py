@@ -16,7 +16,6 @@ from flask import Flask, abort, g, jsonify, make_response, redirect, render_temp
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 8192
 ORIGIN = os.environ["MARGIN_WEB_ORIGIN"]
-CAPACITY = max(1, int(os.getenv("MARGIN_TEAM_CAPACITY", "256")))
 OWNER = os.environ["MARGIN_DESK_TEAM_ADMIN"]
 COOKIE = "__Host-margin" if ORIGIN.startswith("https://") else "margin-local"
 PASSWORDS = PasswordHasher(parallelism=2)
@@ -175,8 +174,6 @@ def login(page):
         if join:
             if not allowed(policy(db), invite):
                 return form("Ссылка больше не действует.", 403)
-            if db.execute("SELECT count(*) FROM users WHERE enabled").fetchone()[0] >= CAPACITY:
-                return form("Достигнут лимит команды. Обратитесь к владельцу.", 409)
             try:
                 db.execute("INSERT INTO users(login,password,slot,created,desk) VALUES(?,?,?,?,?)",
                            (login, encoded, secrets.token_hex(16), now, policy(db)["new_desk"]))
@@ -255,91 +252,81 @@ def profile():
 def account():
     if not g.user:
         return redirect("/team/login")
-    with database() as db:
-        owner = g.user["login"] == OWNER
-        rule = policy(db)
-        people = db.execute("SELECT login,enabled,profile,desk FROM users ORDER BY created").fetchall() if owner else []
-    return render_template("account.html", user=g.user, people=people, owner=owner, rule=rule,
-                           link=registration_link(rule), capacity=CAPACITY)
+    return render_template("account.html", user=g.user)
 
 
-@app.route("/team/invitations", methods=["GET", "POST"])
-def invitations():
-    if not g.user or g.user["login"] != OWNER:
-        abort(403)
-    with database() as db:
-        if request.method == "POST":
-            db.execute("BEGIN IMMEDIATE")
-        active = db.execute("SELECT count(*) FROM users WHERE enabled=1").fetchone()[0]
-        rule = policy(db)
-        status = 200
-        if request.method == "POST":
-            change = request.get_json()
-            if not isinstance(change, dict):
-                abort(400)
-            match change.get("action"):
-                case "enable":
-                    if rule["mode"] == "closed":
-                        if active >= CAPACITY:
-                            status = 409
-                        else:
-                            set_registration(db, "invite", bool(rule["new_desk"]))
-                case "close":
-                    set_registration(db, "closed", bool(rule["new_desk"]))
-                case "rotate":
-                    if rule["mode"] == "invite":
-                        db.execute("UPDATE policy SET invite=?", (secrets.token_urlsafe(32),))
-                    else:
-                        status = 409
-                case "desk" if isinstance(change.get("enabled"), bool):
-                    db.execute("UPDATE policy SET new_desk=?", (change["enabled"],))
-                case _:
-                    abort(400)
-            rule = policy(db)
-        return jsonify(mode=rule["mode"], serviceDesk=bool(rule["new_desk"]), active=active, capacity=CAPACITY,
-                       link=registration_link(rule) if rule["mode"] != "closed" else None), status
+def team_state(db):
+    rule = policy(db)
+    members = db.execute("SELECT login,enabled,profile,desk FROM users ORDER BY login").fetchall()
+    return jsonify(owner=OWNER, mode=rule["mode"], serviceDesk=bool(rule["new_desk"]),
+                   link=registration_link(rule) if rule["mode"] != "closed" else None,
+                   members=[dict(login=row["login"], enabled=bool(row["enabled"]),
+                                 hasProfile=bool(row["profile"]), serviceDesk=bool(row["desk"])) for row in members])
 
 
-@app.post("/team/manage")
+@app.route("/team/manage", methods=["GET", "POST"])
 def manage():
     if not g.user or g.user["login"] != OWNER:
         abort(403)
-    action = request.form.get("action")
     with database() as db:
+        if request.method == "GET":
+            return team_state(db)
+        form = request.get_json() if request.is_json else request.form
+        if request.is_json and not isinstance(form, dict):
+            abort(400)
+        action = form.get("action")
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT 1 FROM sessions WHERE id=? AND login=? AND expires>?",
+                          (g.session, OWNER, int(time.time()))).fetchone():
+            abort(403)
         if action == "registration":
-            mode = request.form.get("mode")
+            mode = form.get("mode")
             if mode not in ("closed", "invite", "open"):
                 abort(400)
-            set_registration(db, mode, request.form.get("new_desk") == "yes")
-        elif action == "recover":
-            login = request.form.get("login")
-            db.execute("BEGIN IMMEDIATE")
-            if login == OWNER or not db.execute("SELECT 1 FROM users WHERE login=? AND enabled", (login,)).fetchone():
+            new_desk = bool(policy(db)["new_desk"]) if request.is_json else form.get("new_desk") == "yes"
+            set_registration(db, mode, new_desk)
+        elif action == "desk-default":
+            enabled = form.get("enabled")
+            if not isinstance(enabled, bool):
                 abort(400)
-            if not db.execute("SELECT 1 FROM sessions WHERE id=? AND login=?", (g.session, OWNER)).fetchone():
-                abort(403)
+            db.execute("UPDATE policy SET new_desk=?", (enabled,))
+        elif action == "recover":
+            login = form.get("login")
+            if not isinstance(login, str) or login == OWNER or not db.execute(
+                "SELECT 1 FROM users WHERE login=? AND enabled", (login,)
+            ).fetchone():
+                abort(400)
             code = secrets.token_urlsafe(24)
             db.execute("INSERT OR REPLACE INTO recovery VALUES(?,?,?)", (login, digest(code), int(time.time()) + 900))
+            if request.is_json:
+                return jsonify(login=login, code=code)
             return render_template("recovery.html", login=login, code=code)
         elif action == "rotate":
+            if policy(db)["mode"] != "invite":
+                abort(409)
             db.execute("UPDATE policy SET invite=?", (secrets.token_urlsafe(32),))
         elif action in ("enable-desk", "disable-desk"):
-            login = request.form.get("login")
-            if not login or login == OWNER:
+            login = form.get("login")
+            if not isinstance(login, str) or login == OWNER:
                 abort(403)
-            db.execute("UPDATE users SET desk=? WHERE login=?", (action == "enable-desk", login))
+            if not db.execute("UPDATE users SET desk=? WHERE login=?", (action == "enable-desk", login)).rowcount:
+                abort(404)
         elif action in ("block", "allow"):
-            login = request.form.get("login")
-            if login == OWNER:
+            login = form.get("login")
+            if not isinstance(login, str) or login == OWNER:
                 abort(403)
-            db.execute("BEGIN IMMEDIATE")
-            if action == "allow" and db.execute("SELECT count(*) FROM users WHERE enabled").fetchone()[0] >= CAPACITY:
-                return redirect("/team/account?full=1", 303)
-            db.execute("UPDATE users SET enabled=? WHERE login=?", (action == "allow", login))
-            db.execute("DELETE FROM sessions WHERE login=?", (login,))
-            db.execute("DELETE FROM recovery WHERE login=?", (login,))
+            member = db.execute("SELECT enabled FROM users WHERE login=?", (login,)).fetchone()
+            if member is None:
+                abort(404)
+            enabled = action == "allow"
+            if enabled != bool(member["enabled"]):
+                db.execute("UPDATE users SET enabled=? WHERE login=?", (enabled, login))
+                db.execute("DELETE FROM sessions WHERE login=?", (login,))
+                db.execute("DELETE FROM recovery WHERE login=?", (login,))
         else:
             abort(400)
+        if request.is_json:
+            return team_state(db)
     return redirect("/team/account", 303)
 
 
@@ -351,11 +338,6 @@ def logout():
     response.delete_cookie(COOKIE, secure=ORIGIN.startswith("https://"))
     response.headers["Clear-Site-Data"] = '"cache", "storage"'
     return response
-
-
-@app.get("/team/admin.js")
-def admin_js():
-    return app.send_static_file("admin.js")
 
 
 @app.post("/team/password")

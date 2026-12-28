@@ -1,4 +1,4 @@
-import { teamServer } from 'Lib/web/hosted';
+import { useTeamOwner } from 'Lib/web/hosted';
 import React, { useEffect, useState } from 'react';
 import { Title } from 'Component';
 import { hostedWeb } from 'Lib/web/hosted';
@@ -65,6 +65,7 @@ const Directions = ({ accountId, users }: { accountId: string; users: DeskUser[]
 };
 
 const DeskUsers = ({ accountId, currentUser }: { accountId: string; currentUser: DeskUser }) => {
+	const teamOwner = useTeamOwner();
 	const [ users, setUsers ] = useState<DeskUser[]>([]);
 	const [ search, setSearch ] = useState('');
 	const filtered = users.filter(user => [ user.name, user.login ].some(value => value?.toLowerCase().includes(search.trim().toLowerCase())))
@@ -145,8 +146,8 @@ const DeskUsers = ({ accountId, currentUser }: { accountId: string; currentUser:
 			</div>
 			<div hidden={section !== 'marginDeskUsers'}>
 				<h2>{translate('marginDeskUsers')}</h2>
-				{teamServer ? <button className="button blank size28" type="button"
-					onClick={() => Action.openSettings('spaceList', '')}>{translate('marginTeamStaff')}</button> : null}
+				{teamOwner ? <button className="button blank size28" type="button"
+					onClick={() => Action.openSettings('teamMembers', '')}>{translate('marginTeamStaff')}</button> : null}
 				<details><summary>{translate('marginDeskRole')}</summary><p>{translate('marginDeskRolesHelp')}</p></details>
 				{hostedWeb ? <p>{translate('marginDeskTeamHint')}</p> : <form className="deskUserForm" onSubmit={event => {
 					event.preventDefault();
