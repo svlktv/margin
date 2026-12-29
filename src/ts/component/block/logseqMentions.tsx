@@ -67,7 +67,7 @@ const LogseqMentions = ({ rootId, spaceId, targets, sourcePages }: {
 							reject(Error(message.error.description));
 							return;
 						}
-						const mentions = unlinkedMentions(message.objectView.blocks, names, excluded, sourceIds, object.oldAnytypeID?.endsWith('-class-notes'));
+						const mentions = unlinkedMentions(message.objectView.blocks, names, excluded, sourceIds, object.oldAnytypeID);
 						resolve({ object, mentions });
 					});
 				})));

@@ -8,9 +8,11 @@ type MentionBlock = {
 	content: { text?: string; style?: TextStyle; marks?: { type: MarkType; param?: string; range: { from: number; to: number } }[] };
 };
 
-export function unlinkedMentions (blocks: MentionBlock[], names: string[], targets: Set<string>, sourcePages: Set<string>, ignoreTitle = false) {
+export function unlinkedMentions (blocks: MentionBlock[], names: string[], targets: Set<string>, sourcePages: Set<string>, sourceId?: string) {
 	if (blocks.some(block => block.fields?.logseqSourcePage && sourcePages.has(block.fields.logseqSourcePage))) return [];
-	const skipTitle = ignoreTitle || blocks.some(block => block.fields?.logseqSourceText);
+	const importedTextId = sourceId?.startsWith('logseq-') ? sourceId + '-text' : '';
+	const skipTitle = sourceId?.endsWith('-class-notes')
+		|| blocks.some(block => block.fields?.logseqSourceText || block.id === importedTextId);
 	const title = blocks.find(block => block.id === 'title' && block.content.style === TextStyle.Title)
 		|| blocks.find(block => block.content.style === TextStyle.Title);
 	return blocks.flatMap(block => {

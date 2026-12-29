@@ -24,3 +24,11 @@ it('counts the live title once when an imported source also contains a title blo
 	const title = { ...oldTitle, id: 'title', content: { ...oldTitle.content, text: 'New support note' } };
 	expect(unlinkedMentions([oldTitle, title], ['support'], new Set(), new Set())).toEqual([{ id: 'title', text: 'New support note' }]);
 });
+
+it('uses the marked text rather than its generated title for a 0.3.4 import', () => {
+	const title = { id: 'title', type: BlockType.Text, content: { style: TextStyle.Title, text: 'Support' } };
+	const source = { id: 'logseq-item-text', type: BlockType.Text, content: {
+		text: 'Support', marks: [{ type: MarkType.Mention, param: 'target', range: { from: 0, to: 7 } }],
+	} };
+	expect(unlinkedMentions([title, source], ['support'], new Set(['target']), new Set(), 'logseq-item')).toEqual([]);
+});
