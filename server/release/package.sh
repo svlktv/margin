@@ -20,7 +20,7 @@ find "$out/dist-web/js" "$out/dist-web/css" -type f \( -name '*.js' -o -name '*.
 cp server/release/private.yml "$out/sync/"
 # Bind to both internal interfaces while keeping the advertised Docker DNS names.
 sed -Ei 's/- %(ANY_SYNC_[A-Z0-9_]+)_ADDRESSES%/- 0.0.0.0:%\1_PORT%/' "$out"/sync/docker-generateconfig/etc/*.yml
-docker build -t margin-team-portal:0.2 server/release/portal
+docker build -t margin-team-portal:0.3 server/release/portal
 docker build -t margin-team-desk:0.2 -f server/release/Dockerfile server/service-desk/target/release
 docker tag margin-worker:0.1 margin-team-worker:0.2
-docker save margin-team-portal:0.2 margin-team-desk:0.2 margin-team-worker:0.2 margin-sync-init:0.2 > "$out/images.tar"
+docker save margin-team-portal:0.3 margin-team-desk:0.2 margin-team-worker:0.2 margin-sync-init:0.2 > "$out/images.tar"

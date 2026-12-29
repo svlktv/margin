@@ -5,6 +5,7 @@ const PageImportLogseq = () => {
 	const input = useRef<HTMLInputElement>(null);
 	const [ preview, setPreview ] = useState<Awaited<ReturnType<typeof import('Lib/logseq/import').inspectLogseq>>>();
 	const [ error, setError ] = useState('');
+	const [ result, setResult ] = useState('');
 	const [ busy, setBusy ] = useState(false);
 	const targetId = U.Space.getImportTargetId();
 	const target = U.Space.getSpaceviewBySpaceId(targetId) || U.Space.getSpaceview();
@@ -12,6 +13,7 @@ const PageImportLogseq = () => {
 	const inspect = async (file: File) => {
 		setBusy(true);
 		setError('');
+		setResult('');
 		setPreview(undefined);
 		try {
 			const { inspectLogseq } = await import('Lib/logseq/import');
@@ -28,10 +30,29 @@ const PageImportLogseq = () => {
 		}
 	};
 
+	const repair = async () => {
+		if (busy || !preview || !targetId) return;
+		setBusy(true);
+		setError('');
+		setResult('');
+		try {
+			const { repairLogseqViews } = await import('Lib/logseq/repair');
+			const stats = await repairLogseqViews(targetId, preview);
+			setResult(U.String.sprintf(translate('marginLogseqRepairResult'), stats.repaired, stats.already, stats.skipped));
+		} catch (error) {
+			const { RepairBusy, RepairMismatch } = await import('Lib/logseq/repair');
+			setError(translate(error instanceof RepairBusy ? 'marginLogseqRepairBusy'
+				: error instanceof RepairMismatch ? 'marginLogseqRepairMismatch' : 'marginLogseqRepairFailed'));
+		} finally {
+			setBusy(false);
+		}
+	};
+
 	const run = async () => {
 		if (busy || !preview || !targetId) return;
 		setBusy(true);
 		setError('');
+		setResult('');
 		try {
 			const { importLogseq } = await import('Lib/logseq/import');
 			await importLogseq(targetId, preview);
@@ -64,7 +85,13 @@ const PageImportLogseq = () => {
 				<Label text={U.String.sprintf(translate('marginLogseqQueryCounts'), stats.queries + stats.views, stats.unsupportedQueries + stats.unsupportedViews)} />
 				{!!stats.files && <Label text={U.String.sprintf(translate('marginLogseqFileCount'), stats.files)} />}
 				{!!stats.unresolvedReferences && <Label text={U.String.sprintf(translate('marginLogseqUnresolvedLinks'), stats.unresolvedReferences)} />}
-				<button className="button accent size40" type="button" disabled={busy || !targetId} onClick={run}>{translate('popupSettingsImportTitle')}</button>
+				<button className="button accent size40" type="button" disabled={busy || !targetId} onClick={run}>{translate('marginLogseqFullImport')}</button>
+			</div>}
+			{stats && <div className="section">
+				<Title text={translate('marginLogseqRepairTitle')} />
+				<Label className="description" text={translate('marginLogseqRepairDescription')} />
+				<button className="button blank size40" type="button" disabled={busy || !targetId} onClick={repair}>{translate('marginLogseqRepairButton')}</button>
+				{result && <div role="status">{result}</div>}
 			</div>}
 			<Error text={error} />
 		</div>

@@ -49,6 +49,10 @@ with database() as db:
             login TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS attempts (ip TEXT PRIMARY KEY, count INTEGER, expires INTEGER);
+        CREATE TABLE IF NOT EXISTS logseq_repairs (
+            space TEXT PRIMARY KEY, session TEXT NOT NULL,
+            token TEXT NOT NULL, expires INTEGER NOT NULL
+        );
     """)
     db.execute("BEGIN IMMEDIATE")
     if "last_seen" not in {row["name"] for row in db.execute("PRAGMA table_info(users)")}:
@@ -119,6 +123,38 @@ def private(response):
     response.headers["Referrer-Policy"] = "strict-origin"
     response.headers["X-Frame-Options"] = "DENY"
     return response
+
+
+@app.route("/team/logseq-repair", methods=["POST", "DELETE"])
+def logseq_repair():
+    if not g.user:
+        abort(401)
+    body = request.get_json()
+    if not isinstance(body, dict):
+        abort(400)
+    space, token = body.get("space"), body.get("token")
+    if not isinstance(space, str) or not re.fullmatch(r"[a-zA-Z0-9._-]{16,160}", space):
+        abort(400)
+    now = int(time.time())
+    with database() as db:
+        db.execute("DELETE FROM logseq_repairs WHERE expires<=?", (now,))
+        if token is not None or request.method == "DELETE":
+            if not isinstance(token, str):
+                abort(400)
+            where = " WHERE space=? AND session=? AND token=?"
+            args = (space, g.session, token)
+            if request.method == "DELETE":
+                db.execute("DELETE FROM logseq_repairs" + where, args)
+                return "", 204
+            if not db.execute("UPDATE logseq_repairs SET expires=?" + where, (now + 180, *args)).rowcount:
+                abort(409)
+            return jsonify(token=token)
+        token = secrets.token_urlsafe(24)
+        inserted = db.execute("INSERT OR IGNORE INTO logseq_repairs (space,session,token,expires) VALUES (?,?,?,?)",
+                              (space, g.session, token, now + 180))
+        if not inserted.rowcount:
+            abort(409)
+        return jsonify(token=token)
 
 
 def allowed(rule, invite):

@@ -15,7 +15,7 @@ services:
       - tls:/data
 
   portal:
-    image: margin-team-portal:0.2
+    image: margin-team-portal:0.3
     restart: unless-stopped
     networks: [login]
     user: "10001:10001"
@@ -32,7 +32,7 @@ services:
       - status:/status:ro
 
   runner:
-    image: margin-team-portal:0.2
+    image: margin-team-portal:0.3
     restart: unless-stopped
     network_mode: none
     command: ["python", "runner.py"]

@@ -238,11 +238,11 @@ print(json.dumps(list(db.execute("SELECT slot,profile IS NOT NULL FROM users")))
     return sorted(required)
 
 
-PORTAL = "margin-team-portal:0.2"
+PORTAL = "margin-team-portal:0.3"
 STATE = [".env", "config", "sync/.env", "sync/etc", "sync/storage"]
 
 
-VERSION = "0.3.4"
+VERSION = "0.3.5"
 BOOTSTRAP = Path(sys.argv[0]).name == "margin-update"
 DATA = ROOT.with_name(ROOT.name + "-data")
 

@@ -441,5 +441,17 @@ export function convertGraph (graph: Graph, labels: Labels) {
 		addDoc(objectId, KIND.page, 'ot-page', details, blocks, children, relationLinks(details));
 	}
 	stats.objects = docs.size;
-	return { docs, stats };
+	// Older imports kept some linked-reference targets as ordinary editor blocks.
+	const viewTargetAncestors = new Map<string, string[]>();
+	for (const target of linkedViewTargets) {
+		const ancestors = new Set<number>();
+		let parent = refs(graph.get(target), ':block/parent')[0];
+		while (parent !== undefined && !ancestors.has(parent)) {
+			ancestors.add(parent);
+			parent = refs(graph.get(parent), ':block/parent')[0];
+		}
+		viewTargetAncestors.set(sourceId(target), [...ancestors].flatMap(id => classPages.has(id) ? [classPageId(id)] : [sourceId(id)]));
+	}
+	const template = index.byIdent.get(':logseq.class/Template');
+	return { docs, stats, viewTargetAncestors, templateSourceId: none(template) };
 }
